@@ -9,6 +9,7 @@ export const SHORTCUTS = [
   { id: 'language', keys: ['L'] },
   { id: 'theme', keys: ['T'] },
   { id: 'escape', keys: ['Esc'] },
+  { id: 'about', keys: ['I'] },
   { id: 'help', keys: ['?'] },
 ] as const
 

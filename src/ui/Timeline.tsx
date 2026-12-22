@@ -1,76 +1,112 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { Button, Slider, SliderThumb, SliderTrack } from 'react-aria-components'
-import { BIN_COUNT, BIN_MS, type Frame, type TimeRange } from '../engine/schema'
+import { areaY, defineChart, lineY } from '@tanstack/charts'
+import { d3Curve } from '@tanstack/charts/d3/shape'
+import { focusDisabled } from '@tanstack/charts/focus/disabled'
+import { scaleLinear } from '@tanstack/charts/scales/linear'
+import { Chart } from '@tanstack/react-charts'
+import { curveMonotoneX } from 'd3-shape'
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Slider, SliderThumb, SliderTrack } from 'react-aria-components'
+import { BIN_COUNT, BIN_MS, type Bins, type Frame, type TimeRange } from '../engine/schema'
 import { useI18n } from '../lib/i18n'
-import { usePrefs } from '../lib/prefs'
 
 type Props = { frame: Frame; range: TimeRange | null; onRange: (range: TimeRange | null) => void; onStart: () => void }
 
-type Size = [width: number, height: number]
+/** The newest second is still filling up, so the line stops before it instead of plunging to zero. */
+const DRAWN = BIN_COUNT - 1
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const percent = (bin: number) => `${(bin / BIN_COUNT) * 100}%`
 
-/** The size comes from the observer: asking the canvas for it here would force a layout on every frame. */
-function draw(canvas: HTMLCanvasElement, { bins, oldest }: Frame, rtl: boolean, [w, h]: Size) {
-  const ratio = devicePixelRatio
-  canvas.width = Math.round(w * ratio)
-  canvas.height = Math.round(h * ratio)
-  const g = canvas.getContext('2d')!
-  g.scale(ratio, ratio)
-  // Time runs the way the reader reads, so mirror the whole drawing instead of each part of it.
-  if (rtl) g.transform(-1, 0, 0, 1, w, 0)
-  const css = getComputedStyle(canvas)
-  const colour = (name: string) => css.getPropertyValue(name)
-  const { counts, start } = bins
-  const totals = Array.from({ length: BIN_COUNT }, (_, i) => counts[i * 3] + counts[i * 3 + 1] + counts[i * 3 + 2])
-  const max = Math.max(1, ...totals)
-  const step = w / BIN_COUNT
-  const y = (n: number) => (n === 0 ? 0 : Math.max(2, (n / max) * (h - 6)))
+/** A round number with some headroom. Coarse steps on purpose, so the scale rarely changes under the reader. */
+function roundUp(n: number) {
+  const unit = 10 ** Math.floor(Math.log10(Math.max(1, n * 1.1)))
+  return unit * [1, 1.5, 2, 3, 4, 6, 8, 10].find((s) => s * unit >= n * 1.1)!
+}
 
-  for (let i = 0; i < BIN_COUNT; i++) {
-    // Bins whose events have already left the buffer are drawn faint: seen, but not readable any more.
-    g.globalAlpha = start + (i + 1) * BIN_MS <= oldest ? 0.35 : 1
-    const x = i * step
-    const fill = (n: number, name: string) => {
-      g.fillStyle = colour(name)
-      g.fillRect(x, h - y(n), step + 0.5, y(n))
+/** Counts for one second: everything, warnings, errors. */
+const at = ({ counts }: Bins, bin: number) => {
+  const [other, warn, error] = counts.slice(bin * 3, bin * 3 + 3)
+  return { total: other + warn + error, warn, error }
+}
+
+/** On a short screen the rows need the space more than the chart does. */
+const HEIGHT = innerHeight < 760 ? 80 : 128
+/** The chart with its axis, so the page can hold its place while loading. */
+export const TIMELINE_HEIGHT = HEIGHT + 41
+
+const curve = d3Curve(curveMonotoneX)
+const fade = (id: string, colour: string, top: number, bottom: number) => ({
+  id, x1: 0, y1: 0, x2: 0, y2: 1,
+  stops: [{ offset: 0, color: `var(--${colour})`, opacity: top }, { offset: 1, color: `var(--${colour})`, opacity: bottom }],
+})
+
+/** Takes its data as text: the finished seconds only change once a second, and equal text means no new drawing. */
+function Waves({ data, max, rtl }: { data: string; max: number; rtl: boolean }) {
+  const definition = useMemo(() => {
+    const counts = data.split(',').map(Number)
+    const seconds = Array.from({ length: DRAWN }, (_, i) => ({ x: i + 0.5, ...at({ start: 0, counts }, i) }))
+    const rows = [{ ...seconds[0], x: 0 }, ...seconds, { ...seconds[DRAWN - 1], x: DRAWN }]
+      .map(({ x, total, warn, error }) => ({ x, total, error, trouble: error + warn }))
+    return defineChart({
+      guides: false,
+      margin: 0,
+      marks: [
+        areaY(rows, { x: 'x', y1: 'trouble', y2: 'total', fill: 'url(#calm)', fillOpacity: 1, curve }),
+        areaY(rows, { x: 'x', y1: 'error', y2: 'trouble', fill: 'url(#warn)', fillOpacity: 1, curve }),
+        areaY(rows, { x: 'x', y1: 0, y2: 'error', fill: 'url(#error)', fillOpacity: 1, curve }),
+        lineY(rows, { x: 'x', y: 'error', stroke: 'var(--danger)', strokeWidth: 1.25, curve }),
+        lineY(rows, { x: 'x', y: 'total', stroke: 'var(--tide)', strokeWidth: 1.75, curve }),
+      ],
+      gradients: [fade('calm', 'tide', 0.5, 0.02), fade('warn', 'warn', 0.8, 0.5), fade('error', 'danger', 0.75, 0.35)],
+      scales: {
+        x: { scale: scaleLinear([0, BIN_COUNT], [0, 1]), reverse: rtl },
+        y: { scale: scaleLinear([0, max], [0, 1]) },
+      },
+      focus: focusDisabled,
+      keyboard: false,
+    })
+  }, [data, max, rtl])
+  return <Chart definition={definition} ariaLabel="" className="!h-full" height={HEIGHT} tabIndex={-1} />
+}
+
+/** Data arrives a second at a time. Sliding each new second in makes the minute flow instead of jump. */
+function useFlow(start: number, live: boolean, rtl: boolean) {
+  const layer = useRef<HTMLDivElement>(null)
+  const flow = useRef<{ from: number; animation: Animation } | null>(null)
+  useLayoutEffect(() => {
+    if (!live || calm) return
+    const { from = 0, animation } = flow.current ?? {}
+    // Frames are not exactly a second apart, so begin wherever the last slide had got to.
+    const left = animation?.playState === 'running' ? from - Number(animation.currentTime) / BIN_MS : 0
+    const next = Math.min(1.5, left + 1)
+    animation?.cancel()
+    flow.current = {
+      from: next,
+      animation: layer.current!.animate(
+        [{ transform: `translateX(${(rtl ? -next : next) * (100 / BIN_COUNT)}%)` }, { transform: 'none' }],
+        { duration: next * BIN_MS },
+      ),
     }
-    fill(totals[i], '--tide-soft')
-    fill(counts[i * 3 + 1] + counts[i * 3 + 2], '--warn')
-    fill(counts[i * 3 + 2], '--danger')
-  }
-  g.globalAlpha = 1
-  // The waterline.
-  g.strokeStyle = colour('--tide')
-  g.lineWidth = 1.5
-  g.beginPath()
-  for (let i = 0; i < BIN_COUNT; i++) {
-    const top = h - y(totals[i]) - 0.75
-    g.lineTo(i * step, top)
-    g.lineTo((i + 1) * step, top)
-  }
-  g.stroke()
+  }, [start, live, rtl])
+  return layer
 }
 
 export function Timeline({ frame, range, onRange, onStart }: Props) {
-  const { t, dir, time, integer } = useI18n()
-  const { theme } = usePrefs()
+  const { t, dir, time, integer, compact } = useI18n()
   const rtl = dir === 'rtl'
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const [size, setSize] = useState<Size>([0, 0])
   const brushFrom = useRef<number | null>(null)
-  const { start } = frame.bins
+  const [hover, setHover] = useState<number | null>(null)
+  const { bins, live, oldest } = frame
+  const { start, counts } = bins
+  const layer = useFlow(start, live, rtl)
 
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setSize([entry.contentRect.width, entry.contentRect.height]))
-    observer.observe(canvas.current!)
-    return () => observer.disconnect()
-  }, [])
-  useLayoutEffect(() => {
-    if (size[0]) draw(canvas.current!, frame, rtl, size)
-  }, [frame, rtl, theme, size])
+  let peak = 0
+  for (let i = 0; i < DRAWN; i++) peak = Math.max(peak, at(bins, i).total)
+  const max = roundUp(peak)
 
   const clamp = (n: number) => Math.min(BIN_COUNT, Math.max(0, n))
   const from = range ? clamp(Math.round((range.from - start) / BIN_MS)) : 0
   const to = range ? clamp(Math.round((range.to - start) / BIN_MS)) : BIN_COUNT
+  const gone = clamp((oldest - start) / BIN_MS)
   const select = (a: number, b: number) => {
     if (a === b) return
     onRange(a === 0 && b === BIN_COUNT ? null : { from: start + a * BIN_MS, to: start + b * BIN_MS })
@@ -81,15 +117,21 @@ export function Timeline({ frame, range, onRange, onStart }: Props) {
     const x = (e.clientX - box.left) / box.width
     return Math.min(BIN_COUNT - 1, Math.max(0, Math.floor((rtl ? 1 - x : x) * BIN_COUNT)))
   }
-  const drag = (e: PointerEvent) => {
-    if (brushFrom.current === null) return
-    const at = binAt(e)
-    select(Math.min(brushFrom.current, at), Math.max(brushFrom.current, at) + 1)
+  const move = (e: PointerEvent) => {
+    const bin = binAt(e)
+    if (e.pointerType === 'mouse') setHover(bin)
+    if (brushFrom.current !== null) select(Math.min(brushFrom.current, bin), Math.max(brushFrom.current, bin) + 1)
   }
+  const seen = hover === null ? null : at(bins, hover)
 
-  const percent = (n: number) => `${(n / BIN_COUNT) * 100}%`
   return (
-    <section aria-label={t.timeline}>
+    <section aria-label={t.timeline} className="relative ps-10">
+      {[max, max / 2].map((n, i) => (
+        <div key={i} aria-hidden className="absolute inset-x-0 flex h-0 items-center gap-2 text-xs text-muted" style={{ top: 12 + (i * HEIGHT) / 2 }}>
+          <span className="w-8 text-end">{compact(n)}</span>
+          <span className="h-px flex-1 bg-line/70" />
+        </div>
+      ))}
       <Slider
         aria-label={t.timeline}
         value={[from, to]}
@@ -97,8 +139,20 @@ export function Timeline({ frame, range, onRange, onStart }: Props) {
         maxValue={BIN_COUNT}
         onChange={(v) => select((v as number[])[0], (v as number[])[1])}
       >
-        <SliderTrack className="relative h-16 border-b border-line sm:h-20">
-          <canvas ref={canvas} className="absolute inset-0 size-full" />
+        <SliderTrack className="group relative border-b border-line pt-3">
+          <div aria-hidden className="tide-edge overflow-hidden" style={{ height: HEIGHT }}>
+            <div ref={layer} className="relative h-full">
+              <Waves data={counts.slice(0, DRAWN * 3).join()} max={max} rtl={rtl} />
+              {live && (
+                <span
+                  className="absolute -ms-1 size-2 -translate-y-1/2 rounded-full bg-tide ring-4 ring-tide/25"
+                  style={{ insetInlineStart: percent(DRAWN), top: `${(1 - at(bins, DRAWN - 1).total / max) * 100}%` }}
+                />
+              )}
+            </div>
+          </div>
+          {/* Seconds that have left the buffer: counted, but no longer readable. */}
+          {gone > 0 && <div className="pointer-events-none absolute inset-y-0 start-0 bg-bg/60" style={{ width: percent(gone) }} />}
           <div
             className="absolute inset-0 cursor-crosshair touch-pan-y"
             data-testid="brush"
@@ -107,47 +161,52 @@ export function Timeline({ frame, range, onRange, onStart }: Props) {
               e.currentTarget.setPointerCapture(e.pointerId)
               onStart()
               brushFrom.current = binAt(e)
-              drag(e)
+              move(e)
             }}
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
-            onPointerMove={drag}
+            onPointerMove={move}
             onPointerUp={() => (brushFrom.current = null)}
             onPointerCancel={() => (brushFrom.current = null)}
+            onPointerLeave={() => setHover(null)}
           />
           {range && (
             <>
-              <div className="pointer-events-none absolute inset-y-0 start-0 bg-bg/70" style={{ width: percent(from) }} />
-              <div className="pointer-events-none absolute inset-y-0 end-0 bg-bg/70" style={{ width: percent(BIN_COUNT - to) }} />
+              <div className="pointer-events-none absolute inset-y-0 start-0 bg-bg/75" style={{ width: percent(from) }} />
+              <div className="pointer-events-none absolute inset-y-0 end-0 bg-bg/75" style={{ width: percent(BIN_COUNT - to) }} />
             </>
+          )}
+          {seen && (
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 z-20 w-px bg-fg/40" style={{ insetInlineStart: percent(hover! + 0.5) }}>
+              <dl className={`popover absolute top-1 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 px-3 py-2 text-xs whitespace-nowrap ${hover! > BIN_COUNT / 2 ? 'end-2' : 'start-2'}`}>
+                <dt className="col-span-2 font-semibold">{time(start + hover! * BIN_MS)}</dt>
+                <dt className="text-muted">{t.events}</dt><dd className="text-end">{integer(seen.total)}</dd>
+                <dt className="text-warn">{t.level.warn}</dt><dd className="text-end">{integer(seen.warn)}</dd>
+                <dt className="text-danger">{t.level.error}</dt><dd className="text-end">{integer(seen.error)}</dd>
+              </dl>
+            </div>
           )}
           {[t.rangeStart, t.rangeEnd].map((label, i) => (
             <SliderThumb
               key={i}
               index={i}
               aria-label={label}
-              className="top-1/2 z-10 h-8 w-2 rounded-full border border-bg bg-fg data-[dragging]:bg-tide data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-tide"
+              className={`top-1/2 z-10 h-9 w-1.5 rounded-full bg-muted ring-2 ring-bg transition-[opacity,background-color] ${range ? '' : 'opacity-0 group-hover:opacity-100 data-[focus-visible]:opacity-100'} data-[dragging]:bg-tide data-[focus-visible]:bg-tide data-[hovered]:bg-fg data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-3 data-[focus-visible]:outline-tide`}
             />
           ))}
         </SliderTrack>
       </Slider>
-      <div className="relative h-6 text-xs text-muted">
+      <div className="relative h-7 text-xs text-muted">
         {[0, 15, 30, 45, 60].map((bin) => (
           <span
             key={bin}
-            className={`absolute top-1 ${bin === 0 ? '' : bin === 60 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${bin % 30 ? 'hidden sm:inline' : ''}`}
+            className={`absolute top-1.5 ${bin === 0 ? '' : bin === 60 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${bin % 30 ? 'hidden sm:inline' : ''}`}
             style={{ insetInlineStart: percent(bin) }}
           >
             {time(start + bin * BIN_MS)}
           </span>
         ))}
       </div>
-      {range && (
-        <div className="flex flex-wrap items-center gap-x-3 pt-1">
-          <span>{time(start + from * BIN_MS)} – {time(start + to * BIN_MS)} ({integer(to - from)} {rtl ? 'ث' : 's'})</span>
-          <Button className="btn text-tide" onPress={() => onRange(null)}>{t.clearRange}</Button>
-        </div>
-      )}
     </section>
   )
 }

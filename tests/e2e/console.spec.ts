@@ -8,7 +8,7 @@ const onScreen = (page: Page) =>
     const box = document.querySelector('[data-testid=scroller]')!.getBoundingClientRect()
     return [...document.querySelectorAll<HTMLElement>('[data-seq]')]
       .map((el) => ({ seq: Number(el.dataset.seq), top: Math.round(el.getBoundingClientRect().top) }))
-      .filter((r) => r.top >= box.top + 40 && r.top < box.bottom - 40)
+      .filter((r) => r.top >= box.top && r.top < box.bottom - 40)
       .sort((a, b) => a.top - b.top)
   })
 const filter = (page: Page) => page.getByRole('combobox')
@@ -184,6 +184,59 @@ test('says so when the source drops, floods, or the reader crashes', async ({ pa
   await page.getByRole('button', { name: 'Restart reader' }).click()
   await expect(rows(page).first()).toBeVisible()
   problems = problems.filter((p) => !p.includes('boom'))
+})
+
+test('the header never moves by a pixel, live or scrolling, on a scaled display', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(rows(page).first()).toBeVisible()
+  await page.waitForTimeout(1500)
+  const { y } = (await page.getByRole('columnheader').first().boundingBox())!
+  const header = () => page.screenshot({ clip: { x: 0, y, width: 700, height: 36 } }).then((s) => s.toString('base64'))
+  const first = await header()
+  for (let i = 0; i < 5; i++) {
+    await page.waitForTimeout(100)
+    expect(await header()).toBe(first)
+  }
+  await page.mouse.move(600, y + 200)
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, -137)
+    expect(await header()).toBe(first)
+  }
+  await context.close()
+})
+
+test('the header follows the rows sideways, and a filter mistake moves nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 })
+  await page.keyboard.press('Space')
+  await page.getByTestId('scroller').evaluate((el) => (el.scrollLeft = 200))
+  const left = (el: Element) => Math.round(el.getBoundingClientRect().left)
+  const cell = page.locator('[data-seq]').first().getByRole('gridcell').nth(5)
+  await expect.poll(async () => (await page.getByRole('columnheader', { name: 'Status' }).evaluate(left)) - (await cell.evaluate(left))).toBe(0)
+  const top = (await page.getByTestId('scroller').boundingBox())!.y
+  await filter(page).fill('servce:api level:error')
+  await expect(page.getByText('There is no field called “servce”.')).toBeVisible()
+  expect((await page.getByTestId('scroller').boundingBox())!.y).toBe(top)
+})
+
+test('a newcomer can find out what this is and try it', async ({ page }) => {
+  await page.getByRole('button', { name: 'What is this?' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: /Ten thousand log lines/ })).toBeVisible()
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'arrived in the last second' })).toContainText(/[1-9][\d,]{3,}/)
+  await page.waitForTimeout(400)
+  const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 160)}`)).toEqual([])
+  await dialog.getByRole('button', { name: 'Break payments' }).click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'Show only errors' }).click()
+  await expect(filter(page)).toHaveValue('level:error')
+  await page.getByRole('button', { name: 'Hide this introduction' }).click()
+  await page.reload()
+  await expect(rows(page).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide this introduction' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'What is this?' })).toBeVisible()
 })
 
 for (const theme of ['dark', 'light'] as const) {

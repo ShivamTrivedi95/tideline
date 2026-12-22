@@ -8,12 +8,13 @@ import type { LogRow } from './engine/schema'
 import { I18N, I18nContext } from './lib/i18n'
 import { setPrefs, usePrefs } from './lib/prefs'
 import { useShortcuts } from './lib/shortcuts'
+import { About, Intro, type Demo } from './ui/About'
 import { Detail } from './ui/Detail'
 import { FilterBar } from './ui/FilterBar'
 import { HelpIcon, PauseIcon, PlayIcon, ThemeIcon } from './ui/icons'
 import { LogTable, ROW, ROW_COMPACT } from './ui/LogTable'
 import { ColumnsMenu, HelpDialog, SourceMenu } from './ui/menus'
-import { Timeline } from './ui/Timeline'
+import { Timeline, TIMELINE_HEIGHT } from './ui/Timeline'
 import { useColumnLayout } from './ui/useColumnLayout'
 
 const small = matchMedia('(max-width: 639px)')
@@ -35,7 +36,7 @@ const useSmall = () =>
 type Selection = { index: number | null; row: LogRow }
 
 export default function App() {
-  const { locale, theme } = usePrefs()
+  const { locale, theme, introduced } = usePrefs()
   const i18n = I18N[locale]
   const { t, integer, percent } = i18n
   const { frame, failed, paused, source, range, sort } = useSyncExternalStore(client.subscribe, client.getSnapshot)
@@ -43,6 +44,7 @@ export default function App() {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [help, setHelp] = useState(false)
+  const [about, setAbout] = useState(false)
   const layout = useColumnLayout()
   const compact = useSmall()
   const filter = useRef<HTMLInputElement>(null)
@@ -76,6 +78,15 @@ export default function App() {
   const toggleTheme = () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' })
   const toggleLanguage = () => setPrefs({ locale: locale === 'ar' ? 'en' : 'ar' })
 
+  const demo = (id: Demo) => {
+    if (id === 'incident') {
+      resume()
+      changeQuery('')
+      client.setSource({ connected: true, scenario: 'incident' })
+    } else if (id === 'errors') changeQuery('level:error')
+    else toggleLanguage()
+  }
+
   useShortcuts((key) => {
     switch (key) {
       case '/': filter.current?.focus(); return true
@@ -86,6 +97,7 @@ export default function App() {
       case 'End': resume(); return true
       case 'l': toggleLanguage(); return true
       case 't': toggleTheme(); return true
+      case 'i': setAbout(true); return true
       case '?': setHelp(true); return true
       case 'Escape':
         if (detailOpen) setDetailOpen(false)
@@ -116,7 +128,7 @@ export default function App() {
         <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
           <div className="flex h-dvh flex-col">
             <header className="flex h-13 shrink-0 items-center gap-1 px-3 sm:px-4">
-              <h1 className="me-3 text-base font-semibold" dir="ltr">Tideline</h1>
+              <h1 className="me-3 flex items-center gap-2 text-base font-semibold tracking-tight" dir="ltr"><img src="./favicon.svg" alt="" className="size-5" />Tideline</h1>
               <Button className="btn border border-line" onPress={paused ? resume : client.pause} isDisabled={!frame}>
                 {paused ? <PlayIcon /> : <PauseIcon />}
                 {paused ? t.resume : t.pause}
@@ -132,21 +144,34 @@ export default function App() {
                   <span lang={locale === 'ar' ? 'en' : 'ar'}>{t.switchLanguage}</span>
                 </Button>
                 <Button className="btn" aria-label={t.theme} onPress={toggleTheme}><ThemeIcon /></Button>
-                <Button className="btn max-sm:hidden" aria-label={t.help} onPress={() => setHelp(true)}><HelpIcon /></Button>
+                {introduced && (
+                  <>
+                    <Button className="btn max-lg:hidden" onPress={() => setAbout(true)}>{t.about.title}</Button>
+                    <Button className="btn lg:hidden" aria-label={t.about.title} onPress={() => setAbout(true)}><HelpIcon /></Button>
+                  </>
+                )}
+                <Button className="btn max-lg:hidden" aria-label={t.help} onPress={() => setHelp(true)}><HelpIcon /></Button>
               </div>
             </header>
+            {!introduced && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
 
             <main className="flex min-h-0 flex-1 flex-col">
-              <div className="px-3 sm:px-4">
+              <div className="px-3 pt-2 sm:px-4">
                 <FilterBar value={query} onChange={changeQuery} inputRef={filter} />
-                <div className="flex min-h-10 flex-wrap items-center gap-x-5 pt-1">
-                  <span>{frame ? t.matching(count) : t.loading}</span>
-                  {frame && count > 0 && (
+                <div className="flex min-h-12 flex-wrap items-center gap-x-5 pt-1">
+                  <span className="text-base font-semibold">{frame ? t.matching(count) : t.loading}</span>
+                  {frame && (count > 0 || range) && (
                     <>
                       <span className="text-muted">{t.p95} <bdi className="text-fg">{t.milliseconds(integer(frame.p95))}</bdi></span>
                       <span className="text-muted">{t.errorRate} <bdi className={frame.errorRate > 0.05 ? 'text-danger' : 'text-fg'}>{percent(frame.errorRate)}</bdi></span>
+                      {range && (
+                        <span className="flex items-center gap-x-1">
+                          {i18n.time(range.from)} – {i18n.time(range.to)} ({t.seconds(integer(Math.round((range.to - range.from) / 1000)))})
+                          <Button className="btn text-tide" onPress={() => { loseIndex(); client.setRange(null) }}>{t.clearRange}</Button>
+                        </span>
+                      )}
                       <span className="ms-auto flex gap-4 text-xs text-muted max-sm:hidden">
-                        {(['bg-tide-soft', 'bg-warn', 'bg-danger'] as const).map((colour, i) => (
+                        {(['bg-tide', 'bg-warn', 'bg-danger'] as const).map((colour, i) => (
                           <span key={colour} className="flex items-center gap-1.5">
                             <span className={`size-2.5 rounded-[2px] ${colour}`} />
                             {[t.other, t.level.warn, t.level.error][i]}
@@ -156,7 +181,7 @@ export default function App() {
                     </>
                   )}
                 </div>
-                {frame ? <Timeline frame={frame} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div className="h-22 sm:h-26" />}
+                {frame ? <Timeline frame={frame} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div style={{ height: TIMELINE_HEIGHT }} />}
               </div>
 
               {offline && (
@@ -232,6 +257,7 @@ export default function App() {
             </main>
           </div>
           <p role="status" className="sr-only">{spoken}</p>
+          <About isOpen={about} onOpenChange={setAbout} frame={frame} onDemo={demo} />
           <HelpDialog isOpen={help} onOpenChange={setHelp} />
         </MotionConfig>
         </LazyMotion>

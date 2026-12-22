@@ -34,7 +34,7 @@ export class Engine {
   private fresh = 0
 
   private view = 0
-  private arrivals: [number, number][] = []
+  private arrivals: [at: number, events: number, ms: number][] = []
   private skippedTotal = 0
   private capacity: number
 
@@ -49,6 +49,7 @@ export class Engine {
   }
 
   ingest(lines: Iterable<string>, now: number, offered?: number) {
+    const began = performance.now()
     const { cols } = this
     const { mask } = cols
     let taken = 0
@@ -66,7 +67,7 @@ export class Engine {
     this.mTail = Math.max(this.mTail, this.mHead - this.matches.length)
     while (this.mTail < this.mHead && this.matches[this.mTail & mask] < low) this.mTail++
     this.skippedTotal += Math.max(0, (offered ?? taken) - taken)
-    this.arrivals.push([now, taken])
+    this.arrivals.push([now, taken, performance.now() - began])
     while (this.arrivals.length && this.arrivals[0][0] <= now - 1000) this.arrivals.shift()
   }
 
@@ -140,6 +141,7 @@ export class Engine {
     const count = live ? this.mHead - this.mTail : this.frozenIndex.length
     const low = live ? this.low(this.head) : this.low(this.frozenHead)
     const source = live ? this.cols : this.photo!
+    const recent = this.arrivals.filter(([at]) => at > now - 1000)
     return {
       live,
       view: this.view,
@@ -149,7 +151,9 @@ export class Engine {
       bins: this.frozenBins ?? this.liveBins(now),
       oldest: (live ? this.head : this.frozenHead) > low ? source.ts[low & source.mask] : now,
       fresh: this.fresh,
-      received: this.arrivals.reduce((sum, [at, n]) => sum + (at > now - 1000 ? n : 0), 0),
+      held: (live ? this.head : this.frozenHead) - low,
+      received: recent.reduce((sum, [, n]) => sum + n, 0),
+      busy: recent.reduce((sum, [, , ms]) => sum + ms, 0),
       skipped: this.skippedTotal,
       ...this.stats(live ? now : this.frozenNow),
     }

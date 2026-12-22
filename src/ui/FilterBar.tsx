@@ -138,7 +138,8 @@ export function FilterBar({ value, onChange, inputRef }: Props) {
           </li>
         ))}
       </ul>
-      <p id={`${id}-error`} role="status" className="text-danger not-empty:pt-1.5">
+      {/* Floats, so a mistake never pushes the table down. */}
+      <p id={`${id}-error`} role="status" className="popover pointer-events-none absolute end-0 top-full z-20 mt-1.5 px-3 py-1.5 text-danger empty:hidden">
         {error && t.errors[error.code](error.text)}
       </p>
     </div>

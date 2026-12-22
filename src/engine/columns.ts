@@ -15,8 +15,11 @@ export class Pool {
   }
 }
 
+/** The widths of the arrays below, added up. */
+export const BYTES_PER_EVENT = 24
+
 /**
- * A ring buffer stored by column in typed arrays: about 24 bytes an event and nothing for the
+ * A ring buffer stored by column in typed arrays: 24 bytes an event and nothing for the
  * garbage collector to chase. An event with sequence number `seq` lives at `seq & mask`.
  */
 export class Columns {

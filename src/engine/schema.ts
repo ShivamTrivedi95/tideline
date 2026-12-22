@@ -46,7 +46,11 @@ export type Frame = {
   oldest: number
   /** Matching events that arrived since the view was frozen. */
   fresh: number
+  /** Events in the buffer, matching or not. */
+  held: number
   received: number
+  /** Milliseconds the worker spent taking in the last second of events. */
+  busy: number
   p95: number
   errorRate: number
   skipped: number

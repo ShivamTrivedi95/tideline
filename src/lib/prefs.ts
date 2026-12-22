@@ -1,12 +1,20 @@
 import { useSyncExternalStore } from 'react'
 import type { Locale } from './i18n'
 
-type Prefs = { theme: 'light' | 'dark'; locale: Locale }
+type Prefs = { theme: 'light' | 'dark'; locale: Locale; introduced: boolean }
 const root = document.documentElement
 const listeners = new Set<() => void>()
+function introduced() {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem('tideline') ?? '{}').introduced)
+  } catch {
+    return false
+  }
+}
 let prefs: Prefs = {
   theme: root.dataset.theme === 'light' ? 'light' : 'dark',
   locale: root.lang === 'ar' ? 'ar' : 'en',
+  introduced: introduced(),
 }
 
 export function setPrefs(patch: Partial<Prefs>) {

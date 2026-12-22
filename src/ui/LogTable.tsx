@@ -50,6 +50,7 @@ export function LogTable(props: Props) {
   })
   const live = !paused
   const lastTop = useRef(0)
+  const head = useRef<HTMLDivElement>(null)
 
   useImperativeHandle(props.scrollTo, () => view.scrollTo)
   // Live means pinned to the newest row. Before paint, so the list never shows a gap.
@@ -86,26 +87,19 @@ export function LogTable(props: Props) {
     e.preventDefault()
   }
 
+  // The header lives outside the scrolling area. Inside it, a sticky header sits millions of pixels down,
+  // where browsers round positions unevenly, and on scaled displays it visibly shook.
   return (
-    <div
-      ref={scroller}
-      role="grid"
-      aria-label={t.logTable}
-      aria-rowcount={frame.count + 1}
-      aria-activedescendant={active === null ? undefined : `row-${active}`}
-      tabIndex={0}
-      data-testid="scroller"
-      className="relative h-full overflow-auto overscroll-contain bg-surface outline-offset-[-2px]"
-      onWheel={(e) => e.deltaY < 0 && client.pause()}
-      onScroll={(e) => {
-        const el = e.currentTarget
-        const up = el.scrollTop < lastTop.current
-        lastTop.current = el.scrollTop
-        if (up && el.scrollHeight - el.clientHeight - el.scrollTop > rowHeight) client.pause()
-      }}
-    >
-      <div role="rowgroup" className={compact ? 'sr-only' : 'sticky top-0 z-20 w-max min-w-full'}>
-        <div role="row" aria-rowindex={1} className="flex h-9 border-b border-line bg-bg">
+    <div className="flex h-full flex-col">
+      <div
+        ref={head}
+        id="log-head"
+        role="rowgroup"
+        className={compact ? 'sr-only' : 'shrink-0 overflow-hidden will-change-transform border-b border-line bg-bg [scrollbar-gutter:stable]'}
+        // Tabbing to a header that is off to the side scrolls this strip, so the rows follow.
+        onScroll={(e) => scroller.current && (scroller.current.scrollLeft = e.currentTarget.scrollLeft)}
+      >
+        <div role="row" aria-rowindex={1} className="flex h-9 w-max min-w-full bg-bg">
           {headers.map((header) => {
             const { id, column } = header
             const key = id as ColumnId
@@ -150,57 +144,77 @@ export function LogTable(props: Props) {
           })}
         </div>
       </div>
-      <div role="rowgroup" className="relative w-max min-w-full" style={{ height: view.height }} onPointerDown={client.pause}>
-        {view.rows.map(({ index, start, row }) => {
-          const place = { height: rowHeight, transform: `translateY(${start}px)` }
-          const frameClass = 'log-row absolute start-0 top-0 flex w-full items-center border-b border-line/50'
-          if (!row) {
+      <div
+        ref={scroller}
+        role="grid"
+        aria-owns="log-head"
+        aria-label={t.logTable}
+        aria-rowcount={frame.count + 1}
+        aria-activedescendant={active === null ? undefined : `row-${active}`}
+        tabIndex={0}
+        data-testid="scroller"
+        className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-surface [scrollbar-gutter:stable] outline-offset-[-2px]"
+        onWheel={(e) => e.deltaY < 0 && client.pause()}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          if (head.current && head.current.scrollLeft !== el.scrollLeft) head.current.scrollLeft = el.scrollLeft
+          const up = el.scrollTop < lastTop.current
+          lastTop.current = el.scrollTop
+          if (up && el.scrollHeight - el.clientHeight - el.scrollTop > rowHeight) client.pause()
+        }}
+      >
+        <div role="rowgroup" className="relative w-max min-w-full" style={{ height: view.height }} onPointerDown={client.pause}>
+          {view.rows.map(({ index, start, row }) => {
+            const place = { height: rowHeight, transform: `translateY(${start}px)` }
+            const frameClass = 'log-row absolute start-0 top-0 flex w-full items-center border-b border-line/50'
+            if (!row) {
+              return (
+                <div key={index % POOL} role="row" aria-rowindex={index + 2} aria-busy className={frameClass} style={place}>
+                  <span role="gridcell" className="mx-3 h-2 w-1/3 rounded-full bg-line" />
+                </div>
+              )
+            }
+            const shared = {
+              id: `row-${index}`,
+              role: 'row',
+              'aria-rowindex': index + 2,
+              'aria-selected': index === active,
+              'data-level': row.level,
+              'data-seq': row.seq,
+              style: place,
+              onClick: () => onOpen(index, row),
+            }
+            if (compact) {
+              return (
+                <div key={index % POOL} {...shared} className={`${frameClass} flex-col !items-stretch justify-center gap-0.5 px-3`}>
+                  <div role="gridcell" className="flex gap-3 text-xs">
+                    <Time value={row.ts} />
+                    <LevelText level={row.level} />
+                    <span dir="ltr">{row.service}</span>
+                    <span className="ms-auto"><Status value={row.status} /></span>
+                  </div>
+                  <div role="gridcell" dir="auto" className="truncate">{row.message}</div>
+                </div>
+              )
+            }
             return (
-              <div key={index % POOL} role="row" aria-rowindex={index + 2} aria-busy className={frameClass} style={place}>
-                <span role="gridcell" className="mx-3 h-2 w-1/3 rounded-full bg-line" />
+              <div key={index % POOL} {...shared} className={frameClass}>
+                {models.get(row.seq)?.getVisibleCells().map((cell) => (
+                  <div
+                    key={cell.column.id}
+                    role="gridcell"
+                    data-pinned={look.get(cell.column.id)?.pinned || undefined}
+                    className={look.get(cell.column.id)?.className}
+                    style={look.get(cell.column.id)?.style}
+                  >
+                    <span className="min-w-0 truncate">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
+                  </div>
+                ))}
               </div>
             )
-          }
-          const shared = {
-            id: `row-${index}`,
-            role: 'row',
-            'aria-rowindex': index + 2,
-            'aria-selected': index === active,
-            'data-level': row.level,
-            'data-seq': row.seq,
-            style: place,
-            onClick: () => onOpen(index, row),
-          }
-          if (compact) {
-            return (
-              <div key={index % POOL} {...shared} className={`${frameClass} flex-col !items-stretch justify-center gap-0.5 px-3`}>
-                <div role="gridcell" className="flex gap-3 text-xs">
-                  <Time value={row.ts} />
-                  <LevelText level={row.level} />
-                  <span dir="ltr">{row.service}</span>
-                  <span className="ms-auto"><Status value={row.status} /></span>
-                </div>
-                <div role="gridcell" dir="auto" className="truncate">{row.message}</div>
-              </div>
-            )
-          }
-          return (
-            <div key={index % POOL} {...shared} className={frameClass}>
-              {models.get(row.seq)?.getVisibleCells().map((cell) => (
-                <div
-                  key={cell.column.id}
-                  role="gridcell"
-                  data-pinned={look.get(cell.column.id)?.pinned || undefined}
-                  className={look.get(cell.column.id)?.className}
-                  style={look.get(cell.column.id)?.style}
-                >
-                  <span className="min-w-0 truncate">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
-                </div>
-              ))}
-            </div>
-          )
-        })}
-        {paused && !sort && frame.count > 0 && <div className="absolute inset-x-0 bottom-0 z-10 h-0.5 bg-mark" />}
+          })}
+          {paused && !sort && frame.count > 0 && <div className="absolute inset-x-0 bottom-0 z-10 h-0.5 bg-mark" />}
+        </div>
       </div>
     </div>
   )

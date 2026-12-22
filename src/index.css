@@ -121,6 +121,13 @@
   .log-row {
     background: var(--surface);
   }
+  /* The oldest second dissolves at the edge as it slides out of the minute. */
+  .tide-edge {
+    mask-image: linear-gradient(to right, transparent, #000 3%);
+  }
+  [dir='rtl'] .tide-edge {
+    mask-image: linear-gradient(to left, transparent, #000 3%);
+  }
   .log-row[data-level='error'] {
     background: color-mix(in oklab, var(--danger) 9%, var(--surface));
   }
