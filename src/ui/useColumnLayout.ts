@@ -9,12 +9,18 @@ const start = {
 }
 
 /** Column order, width, pinning and visibility, shared by the table and the Columns menu. */
-export function useColumnLayout() {
+export function useColumnLayout(empty: string[], days: boolean) {
   const [columnSizing, setSizing] = useState<ColumnSizingState>({})
   const [rest, setRest] = useState(start)
   const { columnOrder, columnVisibility, columnPinning } = rest
   return {
-    state: { columnSizing, ...rest },
+    state: {
+      ...rest,
+      columnSizing: days ? { ts: 176, ...columnSizing } : columnSizing,
+      columnVisibility: { ...columnVisibility, ...Object.fromEntries(empty.map((id) => [id, false])) },
+    },
+    /** Columns these logs have something for, in order. */
+    available: columnOrder.filter((id) => !empty.includes(id)),
     setSizing,
     toggleVisible: (id: string) =>
       setRest((s) => ({ ...s, columnVisibility: { ...columnVisibility, [id]: columnVisibility[id] === false } })),
@@ -30,8 +36,10 @@ export function useColumnLayout() {
       setRest((s) => {
         const order = [...columnOrder]
         const at = order.indexOf(id)
-        if (!order[at + step]) return s
-        ;[order[at], order[at + step]] = [order[at + step], order[at]]
+        let to = at + step
+        while (empty.includes(order[to])) to += step
+        if (!order[to]) return s
+        ;[order[at], order[to]] = [order[to], order[at]]
         return { ...s, columnOrder: order }
       }),
     reset: () => {

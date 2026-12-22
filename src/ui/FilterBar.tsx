@@ -1,14 +1,15 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Button } from 'react-aria-components'
 import { parseQuery, suggest } from '../engine/query'
+import type { Names } from '../engine/schema'
 import { useI18n } from '../lib/i18n'
 import { CloseIcon, SearchIcon } from './icons'
 
-type Props = { value: string; onChange: (value: string) => void; inputRef: RefObject<HTMLInputElement | null> }
+type Props = { value: string; names: Names; placeholder: string; onChange: (value: string) => void; inputRef: RefObject<HTMLInputElement | null> }
 
 /** Colours the query behind a see-through input, so it stays a real input with a real caret. */
-function Painted({ value }: { value: string }) {
-  const { errors } = parseQuery(value)
+function Painted({ value, names }: { value: string; names: Names }) {
+  const { errors } = parseQuery(value, names)
   const parts = [...value.matchAll(/\s+|[^\s"]*"[^"]*"?[^\s]*|\S+/g)]
   return parts.map((m) => {
     const text = m[0]
@@ -20,7 +21,7 @@ function Painted({ value }: { value: string }) {
   })
 }
 
-export function FilterBar({ value, onChange, inputRef }: Props) {
+export function FilterBar({ value, names, placeholder, onChange, inputRef }: Props) {
   const { t } = useI18n()
   const id = useId()
   const paint = useRef<HTMLDivElement>(null)
@@ -35,9 +36,9 @@ export function FilterBar({ value, onChange, inputRef }: Props) {
     moveCaret.current = null
   }, [value, inputRef])
 
-  const found = suggest(value, caret)
+  const found = suggest(value, caret, names)
   const items = open ? found.items : []
-  const { errors } = parseQuery(value)
+  const { errors } = parseQuery(value, names)
   // While a word is still being typed it isn't wrong yet.
   const error = errors.find((e) => !(open && caret === e.to))
 
@@ -78,7 +79,7 @@ export function FilterBar({ value, onChange, inputRef }: Props) {
         <span className="text-muted"><SearchIcon /></span>
         <div className="relative h-full min-w-0 flex-1">
           <div ref={paint} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden px-3 text-base leading-[2.625rem] whitespace-pre sm:text-[0.9375rem]">
-            <Painted value={value} />
+            <Painted value={value} names={names} />
           </div>
           <input
             ref={inputRef}
@@ -102,7 +103,7 @@ export function FilterBar({ value, onChange, inputRef }: Props) {
             aria-activedescendant={active >= 0 && items[active] ? `${id}-${active}` : undefined}
             aria-invalid={Boolean(error)}
             aria-describedby={`${id}-error`}
-            placeholder={t.filterPlaceholder}
+            placeholder={placeholder}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}

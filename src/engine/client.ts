@@ -1,10 +1,12 @@
-import type { FromWorker, ToWorker } from './protocol'
+import type { FileProblem, FromWorker, ToWorker } from './protocol'
 import type { Term } from './query'
-import type { Frame, LogRow, Sort, TimeRange } from './schema'
+import type { FileInfo, Frame, LogRow, Sort, TimeRange } from './schema'
 import type { Scenario } from './source'
 
 const PAGE = 100
 const MAX_PAGES = 60
+/** Every line is kept in memory as it was written, so there is a point where a browser tab gives up. */
+export const MAX_FILE = 250_000_000
 
 export type SourceState = { rate: number; scenario: Scenario; connected: boolean }
 export type Snapshot = {
@@ -17,6 +19,10 @@ export type Snapshot = {
   sort: Sort | null
   /** True from the moment the reader pauses, before the worker has answered. */
   paused: boolean
+  /** Someone's own logs, once read. A file is always paused: nothing new will come. */
+  file: FileInfo | null
+  loading: { name: string; done: number } | null
+  problem: FileProblem | null
 }
 
 type Options = { capacity: number; frameMs: number }
@@ -38,6 +44,9 @@ export class StreamClient {
     range: null,
     sort: null,
     paused: false,
+    file: null,
+    loading: null,
+    problem: null,
   }
 
   constructor(options: Options) {
@@ -57,6 +66,24 @@ export class StreamClient {
     this.start()
   }
 
+  /** Reads someone's own logs instead of the demo. The bytes go to the worker in this tab and nowhere else. */
+  open = (blob: Blob, name: string) => {
+    if (blob.size > MAX_FILE) return this.set({ problem: 'large' })
+    this.worker?.terminate()
+    this.terms = []
+    this.spawn()
+    this.send({ type: 'load', blob, name, capacity: this.options.capacity })
+    this.set({ frame: null, failed: false, paused: true, range: null, sort: null, file: null, loading: { name, done: 0 }, problem: null })
+  }
+
+  /** Back to the demo. */
+  close = () => {
+    this.terms = []
+    this.restart()
+  }
+
+  clearProblem = () => this.set({ problem: null })
+
   setTerms = (terms: Term[]) => {
     this.terms = terms
     this.send({ type: 'terms', terms })
@@ -71,7 +98,7 @@ export class StreamClient {
   }
 
   resume = () => {
-    if (!this.snapshot.paused) return
+    if (!this.snapshot.paused || this.snapshot.file || this.snapshot.loading) return
     this.send({ type: 'resume' })
     this.set({ paused: false, range: null, sort: null })
   }
@@ -121,7 +148,7 @@ export class StreamClient {
     }
   }
 
-  private start() {
+  private spawn() {
     this.cache.clear()
     this.asked.clear()
     this.view = -1
@@ -130,13 +157,17 @@ export class StreamClient {
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.receive(data)
     worker.onerror = () => {
       worker.terminate()
-      this.set({ failed: true })
+      this.set({ failed: true, loading: null })
     }
+  }
+
+  private start() {
+    this.spawn()
     // The source goes first: the reader needs its rate to know how far back it can read.
     this.send({ type: 'source', ...this.snapshot.source })
     this.send({ type: 'start', ...this.options })
     if (this.terms.length) this.send({ type: 'terms', terms: this.terms })
-    this.set({ frame: null, failed: false, paused: false, range: null, sort: null })
+    this.set({ frame: null, failed: false, paused: false, range: null, sort: null, file: null, loading: null })
   }
 
   private receive(message: FromWorker) {
@@ -147,6 +178,15 @@ export class StreamClient {
       this.cache.set(page, message.rows)
       this.set({ pages: this.snapshot.pages + 1 })
       return
+    }
+    if (message.type === 'progress') {
+      const { loading } = this.snapshot
+      return this.set({ loading: loading && { ...loading, done: message.done } })
+    }
+    if (message.type === 'loaded') return this.set({ file: message.file, loading: null })
+    if (message.type === 'problem') {
+      this.close()
+      return this.set({ problem: message.problem })
     }
     const { frame } = message
     const { paused, frame: shown } = this.snapshot

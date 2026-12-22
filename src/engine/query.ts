@@ -1,5 +1,5 @@
 import type { Columns } from './columns'
-import { LEVELS, METHODS, REGIONS, SERVICES } from './schema'
+import { DEMO_NAMES, LEVELS, type Names } from './schema'
 
 export type Op = ':' | '>' | '>=' | '<' | '<='
 type EnumField = 'level' | 'service' | 'region' | 'method'
@@ -17,13 +17,8 @@ export type QueryError = { code: QueryErrorCode; from: number; to: number; text:
 export type Query = { terms: Term[]; errors: QueryError[] }
 
 export const FIELDS: Field[] = ['level', 'service', 'latency', 'status', 'path', 'region', 'method', 'trace']
-const ENUMS: Record<EnumField, readonly string[]> = {
-  level: LEVELS,
-  service: SERVICES,
-  region: REGIONS,
-  method: METHODS,
-}
-const isEnum = (f: string): f is EnumField => f in ENUMS
+const isEnum = (f: string): f is EnumField => f === 'level' || f in DEMO_NAMES
+const valuesOf = (field: EnumField, names: Names) => (field === 'level' ? LEVELS : names[field])
 const isNumber = (f: string): f is NumberField => f === 'status' || f === 'latency'
 
 /** Someone typing with an Arabic keyboard writes ٣٠٠, and it should mean 300. */
@@ -64,7 +59,7 @@ function numberValue(field: NumberField, raw: string): [number, number] | null {
 const unquote = (s: string) => s.replaceAll('"', '')
 
 /** Broken terms are reported and skipped, so the rest of the filter keeps working while you type. */
-export function parseQuery(input: string): Query {
+export function parseQuery(input: string, known: Names = DEMO_NAMES): Query {
   const terms: Term[] = []
   const errors: QueryError[] = []
   for (const token of tokenize(input)) {
@@ -98,7 +93,7 @@ export function parseQuery(input: string): Query {
     }
     if (isEnum(field)) {
       const names = unquote(raw).split(',').filter(Boolean)
-      const values = names.map((n) => ENUMS[field].findIndex((v) => v.toLowerCase() === n.toLowerCase()))
+      const values = names.map((n) => valuesOf(field, known).findIndex((v) => v.toLowerCase() === n.toLowerCase()))
       const bad = values.indexOf(-1)
       if (bad >= 0) fail('unknownValue', names[bad])
       else terms.push({ kind: 'enum', field, values, not })
@@ -129,14 +124,16 @@ function compileTerm(term: Term): Predicate {
   switch (term.kind) {
     case 'enum': {
       const { field, not } = term
-      let bits = 0
-      for (const v of term.values) bits |= 1 << v
-      return (c, i) => ((bits >> c[field][i]) & 1) === (not ? 0 : 1)
+      const wanted: boolean[] = []
+      for (const v of term.values) wanted[v] = true
+      return (c, i) => (wanted[c[field][i]] === true) !== not
     }
     case 'number': {
       const { field, op, ranges, not } = term
+      // An event without a status isn't "below 400", it just doesn't have one.
+      const missing = field === 'status' ? 0 : -1
       const test = (n: number) =>
-        ranges.some(([lo, hi]) =>
+        n !== missing && ranges.some(([lo, hi]) =>
           op === ':' ? n >= lo && n <= hi : op === '>' ? n > hi : op === '>=' ? n >= lo : op === '<' ? n < lo : n <= hi,
         )
       return (c, i) => test(c[field][i]) !== not
@@ -145,12 +142,14 @@ function compileTerm(term: Term): Predicate {
       const inPath = textLookup(term.text)
       const inMessage = textLookup(term.text)
       const { field, not } = term
+      // In someone's own logs a word can sit in a field we have no column for, so look at the whole line.
+      const anywhere = new RegExp(term.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
       return (c, i) =>
-        (inPath(c.paths.values, c.path[i]) || (field === 'any' && inMessage(c.messages.values, c.message[i]))) !== not
+        (field === 'any' && c.original ? anywhere.test(c.original.lines[i]) : inPath(c.paths.values, c.path[i]) || (field === 'any' && inMessage(c.messages.values, c.message[i]))) !== not
     }
     case 'trace': {
       const { value, not } = term
-      return (c, i) => c.trace[i].toString(16).padStart(8, '0').startsWith(value) !== not
+      return (c, i) => (c.original ? c.original.traces[i].toLowerCase() : c.trace[i].toString(16).padStart(8, '0')).startsWith(value) !== not
     }
   }
 }
@@ -173,7 +172,7 @@ const VALUE_HINTS: Partial<Record<Field, string[]>> = {
   latency: ['100', '300', '1000'],
 }
 
-export function suggest(input: string, caret: number): Suggestions {
+export function suggest(input: string, caret: number, known: Names = DEMO_NAMES): Suggestions {
   const token = tokenize(input).find((t) => caret >= t.from && caret <= t.to)
   const from = token?.from ?? caret
   const to = token?.to ?? caret
@@ -196,20 +195,22 @@ export function suggest(input: string, caret: number): Suggestions {
   const parts = m[3].split(',')
   const last = latinDigits(parts.pop() ?? '').toLowerCase()
   const kept = parts.length ? parts.join(',') + ',' : ''
-  const pool = isEnum(field) ? ENUMS[field] : (VALUE_HINTS[field as Field] ?? [])
+  const pool = isEnum(field) ? valuesOf(field, known).filter(Boolean) : (VALUE_HINTS[field as Field] ?? [])
   return {
     from,
     to,
     items: pool
       .filter((v) => v.toLowerCase().startsWith(last) && v.toLowerCase() !== last && !parts.includes(v))
-      .map((v) => ({ insert: `${minus}${m[1]}${m[2]}${kept}${v}`, kind: 'value' })),
+      .map((v) => ({ insert: `${minus}${m[1]}${m[2]}${kept}${quote(v)}`, kind: 'value' })),
   }
 }
+
+const quote = (value: string) => (/\s/.test(value) ? `"${value.replaceAll('"', '')}"` : value)
 
 /** Adds `field:value` to a query, replacing an existing plain term for the same field. */
 export function withTerm(input: string, field: Field, value: string) {
   const kept = tokenize(input)
     .map((t) => t.text)
     .filter((t) => !t.toLowerCase().startsWith(field + ':'))
-  return [...kept, `${field}:${value}`].join(' ')
+  return [...kept, `${field}:${quote(value)}`].join(' ')
 }

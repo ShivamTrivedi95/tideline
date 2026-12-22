@@ -4,16 +4,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, I18nProvider } from 'react-aria-components'
 import { StreamClient } from './engine/client'
 import { parseQuery, withTerm, type Field } from './engine/query'
-import type { LogRow } from './engine/schema'
-import { I18N, I18nContext } from './lib/i18n'
+import { DEMO_NAMES, type LogRow } from './engine/schema'
+import { I18N, I18N_DAYS, I18nContext } from './lib/i18n'
 import { setPrefs, usePrefs } from './lib/prefs'
 import { useShortcuts } from './lib/shortcuts'
 import { About, Intro, type Demo } from './ui/About'
 import { Detail } from './ui/Detail'
 import { FilterBar } from './ui/FilterBar'
-import { HelpIcon, PauseIcon, PlayIcon, ThemeIcon } from './ui/icons'
+import { FileIcon, HelpIcon, PauseIcon, PlayIcon, ThemeIcon } from './ui/icons'
 import { LogTable, ROW, ROW_COMPACT } from './ui/LogTable'
 import { ColumnsMenu, HelpDialog, SourceMenu } from './ui/menus'
+import { DropAnywhere, OpenLogs } from './ui/OpenLogs'
 import { Timeline, TIMELINE_HEIGHT } from './ui/Timeline'
 import { useColumnLayout } from './ui/useColumnLayout'
 
@@ -37,15 +38,19 @@ type Selection = { index: number | null; row: LogRow }
 
 export default function App() {
   const { locale, theme, introduced } = usePrefs()
-  const i18n = I18N[locale]
+  const { frame, failed, paused, source, range, sort, pages, file, loading, problem } = useSyncExternalStore(client.subscribe, client.getSnapshot)
+  const i18n = (file?.days ? I18N_DAYS : I18N)[locale]
   const { t, integer, percent } = i18n
-  const { frame, failed, paused, source, range, sort } = useSyncExternalStore(client.subscribe, client.getSnapshot)
+  const names = file?.names ?? DEMO_NAMES
+  /** On the way to, or already showing, someone's own logs. */
+  const own = Boolean(file || loading)
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState<Selection | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [help, setHelp] = useState(false)
   const [about, setAbout] = useState(false)
-  const layout = useColumnLayout()
+  const [opening, setOpening] = useState(false)
+  const layout = useColumnLayout(file?.empty ?? [], file?.days ?? false)
   const compact = useSmall()
   const filter = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -56,9 +61,24 @@ export default function App() {
   const changeQuery = (next: string) => {
     setQuery(next)
     loseIndex()
-    client.setTerms(parseQuery(next).terms)
+    client.setTerms(parseQuery(next, names).terms)
+  }
+  const leave = () => {
+    setQuery('')
+    setSelection(null)
+    setDetailOpen(false)
+  }
+  const openLogs = (blob: Blob, name: string) => {
+    setOpening(false)
+    leave()
+    client.open(blob, name)
+  }
+  const backToDemo = () => {
+    leave()
+    client.close()
   }
   const resume = () => {
+    if (own) return
     setDetailOpen(false)
     setSelection(null)
     client.resume()
@@ -68,7 +88,7 @@ export default function App() {
     if (!frame?.count) return
     client.pause()
     const from = selection?.index ?? null
-    const index = from === null ? frame.count - 1 : Math.min(frame.count - 1, Math.max(0, from + step))
+    const index = from === null ? (file ? 0 : frame.count - 1) : Math.min(frame.count - 1, Math.max(0, from + step))
     const row = client.row(index)
     if (!row) return
     setSelection({ index, row })
@@ -79,8 +99,10 @@ export default function App() {
   const toggleLanguage = () => setPrefs({ locale: locale === 'ar' ? 'en' : 'ar' })
 
   const demo = (id: Demo) => {
-    if (id === 'incident') {
-      resume()
+    if (id === 'own') setOpening(true)
+    else if (id === 'incident') {
+      if (own) backToDemo()
+      else resume()
       changeQuery('')
       client.setSource({ connected: true, scenario: 'incident' })
     } else if (id === 'errors') changeQuery('level:error')
@@ -94,7 +116,11 @@ export default function App() {
       case 'ArrowDown': case 'j': move(1); return true
       case 'ArrowUp': case 'k': move(-1); return true
       case 'Enter': if (selection) setDetailOpen(!detailOpen); return Boolean(selection)
-      case 'End': resume(); return true
+      case 'End':
+        if (file && frame) scrollTo.current?.(frame.count - 1)
+        else resume()
+        return true
+      case 'o': setOpening(true); return true
       case 'l': toggleLanguage(); return true
       case 't': toggleTheme(); return true
       case 'i': setAbout(true); return true
@@ -111,14 +137,14 @@ export default function App() {
   // Spoken counts wait for the typing to stop; a live count would never stop talking.
   const [spoken, setSpoken] = useState('')
   const count = frame?.count ?? 0
-  const summary = paused ? `${t.announcePaused}. ${t.matching(count)}` : t.announceLive
+  const summary = loading ? t.reading(loading.name) : file ? `${file.name}. ${t.matching(count)}` : paused ? `${t.announcePaused}. ${t.matching(count)}` : t.announceLive
   useEffect(() => {
     const id = setTimeout(() => setSpoken(summary), 600)
     return () => clearTimeout(id)
   }, [summary])
 
-  const offline = !source.connected
-  const overloaded = source.scenario === 'overload' && !offline
+  const offline = !source.connected && !own
+  const overloaded = source.scenario === 'overload' && !offline && !own
   const waiting = !frame || (count === 0 && !query && !paused)
 
   return (
@@ -129,6 +155,13 @@ export default function App() {
           <div className="flex h-dvh flex-col">
             <header className="flex h-13 shrink-0 items-center gap-1 px-3 sm:px-4">
               <h1 className="me-3 flex items-center gap-2 text-base font-semibold tracking-tight" dir="ltr"><img src="./favicon.svg" alt="" className="size-5" />Tideline</h1>
+              {own ? (
+                <>
+                  <Button className="btn border border-line" aria-label={t.backToDemo} onPress={backToDemo}><span className="sm:hidden">{t.liveDemo}</span><span className="max-sm:hidden">{t.backToDemo}</span></Button>
+                  <p className="ms-2 min-w-0 truncate font-semibold max-sm:hidden"><bdi>{file?.name ?? loading?.name}</bdi></p>
+                </>
+              ) : (
+              <>
               <Button className="btn border border-line" onPress={paused ? resume : client.pause} isDisabled={!frame}>
                 {paused ? <PlayIcon /> : <PauseIcon />}
                 {paused ? t.resume : t.pause}
@@ -137,14 +170,17 @@ export default function App() {
                 <span className={offline ? 'text-danger' : paused ? '' : 'text-tide'}>{offline ? t.offline : paused ? t.paused : t.live}</span>
                 {frame && !offline && <span className="ms-2 text-muted">{t.perSecond(integer(frame.received))}</span>}
               </p>
-              <div className="ms-auto flex items-center">
-                <SourceMenu source={source} onChange={client.setSource} />
+              </>
+              )}
+              <div className="ms-auto flex shrink-0 items-center">
+                <Button className="btn" aria-label={t.open.button} onPress={() => setOpening(true)}><FileIcon /><span className="hidden lg:inline">{t.open.button}</span></Button>
+                {!own && <SourceMenu source={source} onChange={client.setSource} />}
                 {!compact && <ColumnsMenu layout={layout} />}
                 <Button className="btn" onPress={toggleLanguage}>
                   <span lang={locale === 'ar' ? 'en' : 'ar'}>{t.switchLanguage}</span>
                 </Button>
                 <Button className="btn" aria-label={t.theme} onPress={toggleTheme}><ThemeIcon /></Button>
-                {introduced && (
+                {(introduced || own) && (
                   <>
                     <Button className="btn max-lg:hidden" onPress={() => setAbout(true)}>{t.about.title}</Button>
                     <Button className="btn lg:hidden" aria-label={t.about.title} onPress={() => setAbout(true)}><HelpIcon /></Button>
@@ -153,21 +189,21 @@ export default function App() {
                 <Button className="btn max-lg:hidden" aria-label={t.help} onPress={() => setHelp(true)}><HelpIcon /></Button>
               </div>
             </header>
-            {!introduced && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
+            {!introduced && !own && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
 
             <main className="flex min-h-0 flex-1 flex-col">
               <div className="px-3 pt-2 sm:px-4">
-                <FilterBar value={query} onChange={changeQuery} inputRef={filter} />
+                <FilterBar value={query} names={names} placeholder={own ? t.filterOwn : t.filterPlaceholder} onChange={changeQuery} inputRef={filter} />
                 <div className="flex min-h-12 flex-wrap items-center gap-x-5 pt-1">
-                  <span className="text-base font-semibold">{frame ? t.matching(count) : t.loading}</span>
+                  <span className="text-base font-semibold">{frame ? t.matching(count) : own ? '' : t.loading}</span>
                   {frame && (count > 0 || range) && (
                     <>
-                      <span className="text-muted">{t.p95} <bdi className="text-fg">{t.milliseconds(integer(frame.p95))}</bdi></span>
+                      {frame.p95 !== null && <span className="text-muted">{t.p95} <bdi className="text-fg">{t.milliseconds(integer(frame.p95))}</bdi></span>}
                       <span className="text-muted">{t.errorRate} <bdi className={frame.errorRate > 0.05 ? 'text-danger' : 'text-fg'}>{percent(frame.errorRate)}</bdi></span>
                       {range && (
                         <span className="flex items-center gap-x-1">
-                          {i18n.time(range.from)} – {i18n.time(range.to)} ({t.seconds(integer(Math.round((range.to - range.from) / 1000)))})
-                          <Button className="btn text-tide" onPress={() => { loseIndex(); client.setRange(null) }}>{t.clearRange}</Button>
+                          {i18n.time(range.from)} – {i18n.time(range.to)}{!file && ` (${t.seconds(integer(Math.round((range.to - range.from) / 1000)))})`}
+                          <Button className="btn text-tide" onPress={() => { loseIndex(); client.setRange(null) }}>{file ? t.showAll : t.clearRange}</Button>
                         </span>
                       )}
                       <span className="ms-auto flex gap-4 text-xs text-muted max-sm:hidden">
@@ -181,9 +217,10 @@ export default function App() {
                     </>
                   )}
                 </div>
-                {frame ? <Timeline frame={frame} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div style={{ height: TIMELINE_HEIGHT }} />}
+                {file && !file.timed ? <p className="pb-3 text-muted">{t.untimed}</p> : frame ? <Timeline key={file?.name} frame={frame} whole={Boolean(file)} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div style={{ height: TIMELINE_HEIGHT }} />}
               </div>
 
+              {file && file.kept < file.events && <p className="border-y border-line bg-raised px-4 py-1.5">{t.kept(integer(file.kept), integer(file.events))}</p>}
               {offline && (
                 <div role="status" className="flex flex-wrap items-center gap-x-3 border-y border-line bg-raised px-4 py-1.5">
                   <span><strong className="font-semibold text-danger">{t.offline}.</strong> {t.offlineHelp}</span>
@@ -200,6 +237,12 @@ export default function App() {
               <div className="relative min-h-0 flex-1 overflow-hidden border-t border-line">
                 {failed ? (
                   <Message title={t.failed} body={t.failedHelp} action={<Button className="btn border border-line" onPress={client.restart}>{t.restart}</Button>} />
+                ) : loading ? (
+                  <Message
+                    title={t.reading(loading.name)}
+                    body={percent(loading.done)}
+                    action={<Button className="btn border border-line" onPress={backToDemo}>{t.cancel}</Button>}
+                  />
                 ) : waiting ? (
                   <Message title={frame ? t.waiting : t.loading} />
                 ) : (
@@ -207,7 +250,9 @@ export default function App() {
                     <LogTable
                       client={client}
                       frame={frame}
+                      pages={pages}
                       paused={paused}
+                      whole={own}
                       sort={sort}
                       compact={compact}
                       layout={layout}
@@ -220,7 +265,7 @@ export default function App() {
                     {count === 0 && (
                       <Message
                         title={t.empty}
-                        body={paused ? t.emptyPaused : t.emptyLive}
+                        body={file ? undefined : paused ? t.emptyPaused : t.emptyLive}
                         action={query ? <Button className="btn border border-line" onPress={() => changeQuery('')}>{t.clearFilter}</Button> : null}
                       />
                     )}
@@ -228,7 +273,7 @@ export default function App() {
                 )}
 
                 <AnimatePresence>
-                  {paused && frame && (
+                  {paused && frame && !own && (
                     <m.div key="pill" className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}>
                       <Button onPress={resume} className="pointer-events-auto h-10 rounded-full bg-mark px-5 font-semibold text-mark-fg shadow-lg">
                         <span aria-hidden>↓ </span>
@@ -247,6 +292,7 @@ export default function App() {
                     >
                       <Detail
                         row={selection.row}
+                        timed={file?.timed ?? true}
                         onClose={() => { setDetailOpen(false); scroller.current?.focus({ preventScroll: true }) }}
                         onFilter={(field: Field, value) => changeQuery(withTerm(query, field, value))}
                       />
@@ -257,7 +303,14 @@ export default function App() {
             </main>
           </div>
           <p role="status" className="sr-only">{spoken}</p>
-          <About isOpen={about} onOpenChange={setAbout} frame={frame} onDemo={demo} />
+          <About isOpen={about} onOpenChange={setAbout} frame={own ? null : frame} onDemo={demo} />
+          <OpenLogs
+            isOpen={opening || problem !== null}
+            problem={problem}
+            onOpenChange={(open) => { setOpening(open); if (!open) client.clearProblem() }}
+            onLogs={openLogs}
+          />
+          <DropAnywhere onLogs={openLogs} />
           <HelpDialog isOpen={help} onOpenChange={setHelp} />
         </MotionConfig>
         </LazyMotion>

@@ -1,7 +1,8 @@
 import { Columns } from './columns'
+import { continues, readInto } from './formats'
 import { parseInto } from './logfmt'
 import { compileQuery, type Predicate, type Term } from './query'
-import { BIN_COUNT, BIN_MS, type Bins, type Frame, type LogRow, type Sort, type TimeRange } from './schema'
+import { BIN_COUNT, BIN_MS, type Bins, type FileInfo, type Frame, type LogRow, type Sort, type TimeRange } from './schema'
 
 const BIN_RING = 128
 const STAT_MS = 10_000
@@ -37,9 +38,12 @@ export class Engine {
   private arrivals: [at: number, events: number, ms: number][] = []
   private skippedTotal = 0
   private capacity: number
+  /** Set for someone's own logs: the whole file, cut into even bins. */
+  private span: { start: number; ms: number } | null = null
+  private lastTime = 0
 
-  constructor(ringSize: number, capacity: number) {
-    this.cols = new Columns(ringSize)
+  constructor(ringSize: number, capacity: number, own = false) {
+    this.cols = new Columns(ringSize, own ? 'own logs' : undefined)
     this.matches = new Uint32Array(ringSize)
     this.capacity = Math.min(capacity, ringSize)
   }
@@ -69,6 +73,60 @@ export class Engine {
     this.skippedTotal += Math.max(0, (offered ?? taken) - taken)
     this.arrivals.push([now, taken, performance.now() - began])
     while (this.arrivals.length && this.arrivals[0][0] <= now - 1000) this.arrivals.shift()
+  }
+
+  /** One line of someone's own logs. */
+  append(line: string) {
+    if (!line.trim()) return
+    const { cols } = this
+    if (this.head > 0 && continues(line)) {
+      cols.original!.lines[(this.head - 1) & cols.mask] += '\n' + line
+      return
+    }
+    this.lastTime = readInto(line, cols, this.head & cols.mask, this.lastTime)
+    this.head++
+  }
+
+  /** The file has been read. It never changes again, so it can be its own photograph. */
+  settle(name: string): FileInfo {
+    const { cols, head } = this
+    const low = this.low(head)
+    const slots = Array.from({ length: head - low }, (_, i) => (low + i) & cols.mask)
+    const first = slots.find((s) => cols.ts[s] > 0)
+    const timed = first !== undefined
+    let start = Infinity
+    let end = -Infinity
+    if (timed) {
+      for (const s of slots) {
+        // Lines before the first time, such as a banner, happened no later than it.
+        const ts = (cols.ts[s] ||= cols.ts[first])
+        if (ts < start) start = ts
+        if (ts > end) end = ts
+      }
+      this.span = { start, ms: Math.ceil((end - start + 1) / BIN_COUNT) }
+    }
+    this.photo = cols
+    this.frozenHead = head
+    this.buildPhoto()
+    this.view++
+    const filled = {
+      ts: timed,
+      service: slots.some((s) => cols.services.values[cols.service[s]]),
+      region: slots.some((s) => cols.regions.values[cols.region[s]]),
+      method: slots.some((s) => cols.methods.values[cols.method[s]]),
+      path: slots.some((s) => cols.paths.values[cols.path[s]]),
+      status: slots.some((s) => cols.status[s] > 0),
+      latency: slots.some((s) => cols.latency[s] >= 0),
+    }
+    return {
+      name,
+      events: head,
+      kept: slots.length,
+      timed,
+      days: timed && new Date(start).toDateString() !== new Date(end).toDateString(),
+      names: { service: cols.services.values, region: cols.regions.values, method: cols.methods.values },
+      empty: Object.entries(filled).flatMap(([id, has]) => (has ? [] : id)),
+    }
   }
 
   setTerms(terms: Term[]) {
@@ -183,19 +241,20 @@ export class Engine {
       if (this.binSecond[bin] !== first + i) continue
       for (let g = 0; g < 3; g++) counts[i * 3 + g] = this.bins[bin * 3 + g]
     }
-    return { start: first * BIN_MS, counts }
+    return { start: first * BIN_MS, ms: BIN_MS, counts }
   }
 
   private buildPhoto() {
     const photo = this.photo!
-    const first = Math.floor(this.frozenNow / BIN_MS) - BIN_COUNT + 1
+    const minute = { start: (Math.floor(this.frozenNow / BIN_MS) - BIN_COUNT + 1) * BIN_MS, ms: BIN_MS }
+    const { start, ms } = this.span ?? minute
     const counts = new Array<number>(BIN_COUNT * 3).fill(0)
     for (let seq = this.low(this.frozenHead); seq < this.frozenHead; seq++) {
       const slot = seq & photo.mask
-      const bin = Math.floor(photo.ts[slot] / BIN_MS) - first
+      const bin = Math.floor((photo.ts[slot] - start) / ms)
       if (bin >= 0 && bin < BIN_COUNT && this.test(photo, slot)) counts[bin * 3 + group(photo.level[slot])]++
     }
-    this.frozenBins = { start: first * BIN_MS, counts }
+    this.frozenBins = { start, ms, counts }
     this.buildIndex()
   }
 
@@ -219,13 +278,15 @@ export class Engine {
     const photo = this.photo!
     const index = this.frozenIndex
     if (id === 'ts') {
+      // A stream arrives in order. A file, especially a merged one, might not be.
+      if (photo.original) index.sort((a, b) => photo.ts[a & photo.mask] - photo.ts[b & photo.mask] || a - b)
       if (desc) index.reverse()
       return
     }
     const column = photo[id]
     let rank: number[] | null = null
-    if (id === 'path') {
-      const names = photo.paths.values
+    if (id === 'path' || (photo.original && (id === 'service' || id === 'region' || id === 'method'))) {
+      const names = { path: photo.paths, service: photo.services, region: photo.regions, method: photo.methods }[id].values
       rank = []
       names.map((_, i) => i).sort((a, b) => (names[a] < names[b] ? -1 : 1)).forEach((p, r) => (rank![p] = r))
     }
@@ -234,13 +295,29 @@ export class Engine {
     for (let i = 0; i < index.length; i++) {
       const raw = column[index[i] & photo.mask]
       const value = rank ? rank[raw] : raw
-      keys[i] = (desc ? 65535 - value : value) * size + i
+      keys[i] = (desc ? 2 ** 31 - value : value + 1) * size + i
     }
     keys.sort()
     this.frozenIndex = Uint32Array.from(keys, (k) => index[k % size])
   }
 
-  private stats(now: number) {
+  /** A file has no "now", so these describe every event in the list. */
+  private fileStats() {
+    const { cols, frozenIndex } = this
+    let errors = 0
+    let n = 0
+    const latencies = new Int32Array(frozenIndex.length)
+    for (const seq of frozenIndex) {
+      const slot = seq & cols.mask
+      if (cols.level[slot] === 3) errors++
+      if (cols.latency[slot] >= 0) latencies[n++] = cols.latency[slot]
+    }
+    const sorted = latencies.subarray(0, n).sort()
+    return { p95: n ? sorted[Math.floor((n - 1) * 0.95)] : null, errorRate: frozenIndex.length ? errors / frozenIndex.length : 0 }
+  }
+
+  private stats(now: number): { p95: number | null; errorRate: number } {
+    if (this.span || this.cols.original) return this.fileStats()
     const { mask } = this.cols
     const source = this.frozen ? this.photo! : this.cols
     const latencies: number[] = []
@@ -261,7 +338,7 @@ export class Engine {
       for (let i = this.mHead - 1; i >= this.mTail; i--) if (!visit(this.matches[i & mask])) break
     }
     if (!latencies.length) return { p95: 0, errorRate: 0 }
-    const sorted = Uint16Array.from(latencies).sort()
+    const sorted = Int32Array.from(latencies).sort()
     return { p95: sorted[Math.floor((sorted.length - 1) * 0.95)], errorRate: errors / latencies.length }
   }
 }

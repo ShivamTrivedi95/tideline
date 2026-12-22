@@ -5,8 +5,8 @@ import type { Frame } from '../engine/schema'
 import { useI18n } from '../lib/i18n'
 import { CloseIcon } from './icons'
 
-export type Demo = 'incident' | 'errors' | 'language'
-const DEMOS: Demo[] = ['incident', 'errors', 'language']
+export type Demo = 'incident' | 'errors' | 'language' | 'own'
+const DEMOS: Demo[] = ['incident', 'errors', 'language', 'own']
 
 /** One line for someone who has just arrived. It goes away for good once closed. */
 export function Intro({ onDemo, onAbout, onClose }: { onDemo: (demo: Demo) => void; onAbout: () => void; onClose: () => void }) {
@@ -15,7 +15,7 @@ export function Intro({ onDemo, onAbout, onClose }: { onDemo: (demo: Demo) => vo
     <section aria-label={t.about.title} className="flex shrink-0 items-center gap-x-4 border-y border-line bg-raised py-1.5 ps-3 pe-2 sm:ps-4">
       <p className="min-w-0 flex-1 text-pretty"><strong className="font-semibold">{t.about.headline}</strong></p>
       <div className="flex items-center gap-1 max-lg:hidden">
-        {DEMOS.map((demo) => (
+        {DEMOS.filter((demo) => demo !== 'own').map((demo) => (
           <Button key={demo} className="btn border border-line" onPress={() => onDemo(demo)}>{t.about.demos[demo].action}</Button>
         ))}
       </div>

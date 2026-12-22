@@ -17,6 +17,7 @@ export const HelpIcon = icon(<><path d="M6 6.200a2 2 0 1 1 2.800 1.800c-.6.300-.
 export const CloseIcon = icon(<path d="M4 4l8 8M12 4l-8 8" />)
 export const ColumnsIcon = icon(<path d="M2.500 3h11v10h-11zM6.200 3v10M9.800 3v10" />)
 export const SourceIcon = icon(<path d="M2 8h2.500l2-4.500 3 9 2-4.500H14" />)
+export const FileIcon = icon(<path d="M9 2H4v12h8V5zM9 2v3h3M6.500 8.500h3M6.500 11h3" />)
 export const PinIcon = icon(<path d="M6 2.500h4M6.500 2.500v4L4.500 9h7l-2-2.500v-4M8 9v4.500" />)
 export const UpIcon = icon(<path d="M8 12.500v-9M4.500 7L8 3.500 11.500 7" />)
 export const DownIcon = icon(<path d="M8 3.500v9M4.500 9L8 12.500 11.500 9" />)

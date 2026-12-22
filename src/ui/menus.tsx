@@ -9,7 +9,8 @@ import type { ColumnLayout } from './useColumnLayout'
 
 export function ColumnsMenu({ layout }: { layout: ColumnLayout }) {
   const { t } = useI18n()
-  const { columnOrder, columnVisibility, columnPinning } = layout.state
+  const { columnVisibility, columnPinning } = layout.state
+  const columnOrder = layout.available
   return (
     <DialogTrigger>
       <Button className="btn" aria-label={t.columns}>

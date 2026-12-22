@@ -60,7 +60,7 @@ export function parseInto(line: string, cols: Columns, slot: number): boolean {
   cols.region[slot] = region
   cols.method[slot] = method
   cols.status[slot] = status
-  cols.latency[slot] = Math.min(65535, Math.max(0, latency))
+  cols.latency[slot] = Math.max(0, latency)
   cols.trace[slot] = trace
   cols.path[slot] = cols.paths.id(path)
   cols.message[slot] = cols.messages.id(message)

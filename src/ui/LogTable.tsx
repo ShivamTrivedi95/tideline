@@ -18,7 +18,11 @@ const POOL = 256
 type Props = {
   client: StreamClient
   frame: Frame
+  /** Changes when rows arrive from the worker. A file sends no frames in between, so this is what redraws. */
+  pages: number
   paused: boolean
+  /** A finished file, where there is no place to mark as "you stopped here". */
+  whole: boolean
   sort: Sort | null
   compact: boolean
   layout: ColumnLayout
@@ -32,7 +36,7 @@ type Props = {
 export function LogTable(props: Props) {
   // The resize handlers and pinned offsets are read through table methods the compiler can't see into.
   'use no memo'
-  const { client, frame, paused, sort, compact, layout, active, scroller, onSort, onOpen } = props
+  const { client, frame, paused, whole, sort, compact, layout, active, scroller, onSort, onOpen } = props
   const { t, dir } = useI18n()
   const rowHeight = compact ? ROW_COMPACT : ROW
   const view = useWindow(client, scroller, frame.count, rowHeight)
@@ -213,7 +217,7 @@ export function LogTable(props: Props) {
               </div>
             )
           })}
-          {paused && !sort && frame.count > 0 && <div className="absolute inset-x-0 bottom-0 z-10 h-0.5 bg-mark" />}
+          {paused && !whole && !sort && frame.count > 0 && <div className="absolute inset-x-0 bottom-0 z-10 h-0.5 bg-mark" />}
         </div>
       </div>
     </div>

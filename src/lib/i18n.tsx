@@ -1,5 +1,6 @@
 import { createContext, use } from 'react'
 import type { Level } from '../engine/schema'
+import type { FileProblem } from '../engine/protocol'
 import type { QueryErrorCode } from '../engine/query'
 
 export type Locale = 'en' | 'ar'
@@ -65,6 +66,7 @@ const en = {
   close: 'Close',
   filterBy: 'Only show',
   copyLine: 'Copy as JSON',
+  copyOriginal: 'Copy the original line',
   copied: 'Copied',
   sortedNote: 'Sorting pauses the stream.',
   col: {
@@ -74,6 +76,35 @@ const en = {
   level: { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' } as Record<Level, string>,
   other: 'Info and debug',
   events: 'Events',
+  allTime: 'Events over time',
+  showAll: 'Show everything',
+  untimed: 'These lines have no times in them, so there is no timeline.',
+  original: 'Original line',
+  kept: (kept: string, all: string) => `Showing the last ${kept} of ${all} events.`,
+  reading: (name: string) => `Reading ${name}`,
+  cancel: 'Cancel',
+  backToDemo: 'Back to the live demo',
+  liveDemo: 'live demo',
+  filterOwn: 'Try level:error, or any word',
+  open: {
+    title: 'Open your own logs',
+    button: 'Open logs',
+    privacy: 'They are read right here in this tab. Nothing is uploaded.',
+    choose: 'Choose a file',
+    drop: 'or drop one anywhere on this page',
+    dropNow: 'Drop to read these logs',
+    paste: 'Or paste some lines',
+    sample: 'Fill in an example',
+    formats: 'JSON, logfmt, web server logs, syslog, plain text, or a saved API response. Files can be zipped as .gz.',
+    read: 'Read these lines',
+    pasted: 'Pasted logs',
+    problems: {
+      empty: 'There were no log lines in that. Choose another file, or paste some lines.',
+      binary: 'That file isn’t text, so it can’t be read as logs. Choose a text file, or one zipped as .gz.',
+      large: 'That file is over 250 MB, more than a browser tab can safely hold. Try a smaller part of it.',
+      unreadable: 'That file could not be read to the end. Check that it isn’t damaged, then try again.',
+    } as Record<FileProblem, string>,
+  },
   about: {
     title: 'What is this?',
     dismiss: 'Hide this introduction',
@@ -88,7 +119,8 @@ const en = {
       incident: { action: 'Break payments', text: 'Make the payment service fail, and watch the red tide rise in the chart.' },
       errors: { action: 'Show only errors', text: 'Cut hundreds of thousands of lines down to the ones that matter.' },
       language: { action: 'Read it in Arabic', text: 'Turn the whole screen around: layout, chart, numbers and dates.' },
-    } as Record<'incident' | 'errors' | 'language', { action: string; text: string }>,
+      own: { action: 'Open your logs', text: 'Paste lines or drop a file. It stays in this tab, nothing is uploaded.' },
+    } as Record<'incident' | 'errors' | 'language' | 'own', { action: string; text: string }>,
     journeyTitle: 'What happens to a line',
     journeyText: 'These are live numbers from your own device.',
     steps: {
@@ -117,7 +149,7 @@ const en = {
   } as Record<QueryErrorCode, (text: string) => string>,
   keys: {
     filter: 'Go to the filter', space: 'Pause or resume', move: 'Previous or next event', open: 'Open or close details',
-    newest: 'Jump to newest', language: 'Switch language', theme: 'Switch light or dark', escape: 'Close or step back', about: 'What is this?', help: 'Show this list',
+    newest: 'Jump to newest', language: 'Switch language', theme: 'Switch light or dark', escape: 'Close or step back', own: 'Open your own logs', about: 'What is this?', help: 'Show this list',
   },
   announcePaused: 'Stream paused',
   announceLive: 'Stream live',
@@ -186,6 +218,7 @@ const ar: Strings = {
   close: 'إغلاق',
   filterBy: 'عرض فقط',
   copyLine: 'نسخ بصيغة JSON',
+  copyOriginal: 'نسخ السطر الأصلي',
   copied: 'تم النسخ',
   sortedNote: 'يؤدي الترتيب إلى إيقاف البث مؤقتًا.',
   col: {
@@ -195,6 +228,35 @@ const ar: Strings = {
   level: { debug: 'تصحيح', info: 'معلومة', warn: 'تحذير', error: 'خطأ' },
   other: 'معلومات وتصحيح',
   events: 'الأحداث',
+  allTime: 'الأحداث عبر الزمن',
+  showAll: 'عرض الكل',
+  untimed: 'لا تحتوي هذه السطور على أوقات، لذلك لا يوجد خط زمني.',
+  original: 'السطر الأصلي',
+  kept: (kept, all) => `يُعرض آخر ${kept} من أصل ${all} حدث.`,
+  reading: (name) => `جارٍ قراءة ${name}`,
+  cancel: 'إلغاء',
+  backToDemo: 'العودة إلى العرض المباشر',
+  liveDemo: 'العرض المباشر',
+  filterOwn: 'level:error',
+  open: {
+    title: 'افتح سجلاتك',
+    button: 'فتح سجلات',
+    privacy: 'تُقرأ هنا داخل هذه النافذة. لا يُرفع أي شيء.',
+    choose: 'اختر ملفًا',
+    drop: 'أو أفلته في أي مكان من الصفحة',
+    dropNow: 'أفلت الملف لقراءة السجلات',
+    paste: 'أو الصق بعض السطور',
+    sample: 'املأ بمثال',
+    formats: 'JSON أو logfmt أو سجلات خادم الويب أو syslog أو نص عادي أو رد API محفوظ. يمكن ضغط الملفات بصيغة gz.',
+    read: 'اقرأ هذه السطور',
+    pasted: 'سجلات ملصقة',
+    problems: {
+      empty: 'لا توجد سطور سجلات هنا. اختر ملفًا آخر أو الصق بعض السطور.',
+      binary: 'هذا الملف ليس نصًا، لذلك لا يمكن قراءته كسجلات. اختر ملفًا نصيًا أو مضغوطًا بصيغة gz.',
+      large: 'حجم هذا الملف أكبر من 250 م.ب، وهو أكثر مما تتحمله نافذة المتصفح بأمان. جرّب جزءًا أصغر منه.',
+      unreadable: 'تعذرت قراءة الملف حتى نهايته. تأكد من أنه غير تالف ثم حاول مرة أخرى.',
+    },
+  },
   about: {
     title: 'ما هذا؟',
     dismiss: 'إخفاء هذه المقدمة',
@@ -209,6 +271,7 @@ const ar: Strings = {
       incident: { action: 'عطّل المدفوعات', text: 'اجعل خدمة المدفوعات تفشل، وشاهد المد الأحمر يرتفع في الرسم.' },
       errors: { action: 'أظهر الأخطاء فقط', text: 'اختصر مئات الآلاف من السطور إلى السطور المهمة.' },
       language: { action: 'اقرأها بالإنجليزية', text: 'اقلب الشاشة كلها: التخطيط والرسم والأرقام والتواريخ.' },
+      own: { action: 'افتح سجلاتك', text: 'الصق سطورًا أو أفلت ملفًا. يبقى في هذه النافذة ولا يُرفع شيء.' },
     },
     journeyTitle: 'ماذا يحدث لكل سطر',
     journeyText: 'هذه أرقام مباشرة من جهازك.',
@@ -238,7 +301,7 @@ const ar: Strings = {
   },
   keys: {
     filter: 'الانتقال إلى التصفية', space: 'إيقاف أو استئناف', move: 'الحدث السابق أو التالي', open: 'فتح التفاصيل أو إغلاقها',
-    newest: 'الانتقال إلى الأحدث', language: 'تبديل اللغة', theme: 'تبديل الفاتح والداكن', escape: 'إغلاق أو رجوع', about: 'ما هذا؟', help: 'عرض هذه القائمة',
+    newest: 'الانتقال إلى الأحدث', language: 'تبديل اللغة', theme: 'تبديل الفاتح والداكن', escape: 'إغلاق أو رجوع', own: 'افتح سجلاتك', about: 'ما هذا؟', help: 'عرض هذه القائمة',
   },
   announcePaused: 'توقف البث مؤقتًا',
   announceLive: 'البث مباشر',
@@ -254,6 +317,9 @@ function createI18n(locale: Locale) {
   const clock = { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' } as const
   const time = new Intl.DateTimeFormat(tag, clock)
   const timeMs = new Intl.DateTimeFormat(tag, { ...clock, fractionalSecondDigits: 3 })
+  const day = { day: 'numeric', month: 'short' } as const
+  const dayTime = new Intl.DateTimeFormat(tag, { ...day, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const dayTimeMs = new Intl.DateTimeFormat(tag, { ...day, ...clock, fractionalSecondDigits: 3 })
   const date = new Intl.DateTimeFormat(tag, { dateStyle: 'long' })
   return {
     locale,
@@ -265,11 +331,18 @@ function createI18n(locale: Locale) {
     percent: (n: number) => percent.format(n),
     time: (n: number) => time.format(n),
     timeMs: (n: number) => timeMs.format(n),
+    /** The time in a table row. */
+    stamp: (n: number) => timeMs.format(n),
+    dayTime: (n: number) => dayTime.format(n),
+    dayTimeMs: (n: number) => dayTimeMs.format(n),
     date: (n: number) => date.format(n),
   }
 }
 
 export type I18n = ReturnType<typeof createI18n>
 export const I18N: Record<Locale, I18n> = { en: createI18n('en'), ar: createI18n('ar') }
+const withDays = (i: I18n): I18n => ({ ...i, time: i.dayTime, stamp: i.dayTimeMs })
+/** For logs longer than a day, where a time alone doesn't say which day. */
+export const I18N_DAYS: Record<Locale, I18n> = { en: withDays(I18N.en), ar: withDays(I18N.ar) }
 export const I18nContext = createContext<I18n>(I18N.en)
 export const useI18n = () => use(I18nContext)

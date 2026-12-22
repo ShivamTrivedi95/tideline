@@ -13,16 +13,17 @@ export function LevelText({ level }: { level: Level }) {
   return <span className={LEVEL_STYLE[level]}>{t.level[level]}</span>
 }
 export function Time({ value }: { value: number }) {
-  return <bdi className="text-muted">{useI18n().timeMs(value)}</bdi>
+  return <bdi className="text-muted">{useI18n().stamp(value)}</bdi>
 }
 /** Paths, regions and traces are identifiers: they never mirror or translate. */
 export function Code({ children }: { children: string }) {
   return <span dir="ltr" className="inline-block max-w-full truncate align-bottom">{children}</span>
 }
 export function Status({ value }: { value: number }) {
-  return <span className={value >= 500 ? 'text-danger' : value >= 400 ? 'text-warn' : ''}>{useI18n().code(value)}</span>
+  const { code } = useI18n()
+  return value > 0 && <span className={value >= 500 ? 'text-danger' : value >= 400 ? 'text-warn' : ''}>{code(value)}</span>
 }
 export function Latency({ value }: { value: number }) {
   const { t, integer } = useI18n()
-  return <span className={value >= 1000 ? 'text-warn' : ''}>{t.milliseconds(integer(value))}</span>
+  return value >= 0 && <span className={value >= 1000 ? 'text-warn' : ''}>{t.milliseconds(integer(value))}</span>
 }

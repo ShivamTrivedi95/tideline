@@ -8,7 +8,7 @@ Logs pour in, you spot something, you scroll up, and the thing you were reading 
 
 ![Tideline during a payments incident, with errors rising in the timeline](docs/console.png)
 
-The log source is simulated. It writes plain text log lines, and everything after that point only ever sees text, so a real source could take its place.
+The live stream is simulated, a small made-up shop. You can also **open your own logs**: paste some lines or drop a file, and it is read inside your browser tab. Nothing is uploaded.
 
 ## What it does
 
@@ -19,6 +19,7 @@ The log source is simulated. It writes plain text log lines, and everything afte
 - **One key for Arabic.** Press `L` and the layout, timeline, resizing, digits, dates and plurals all switch. Paths, traces and the filter stay left to right, because they are code. Shortcuts work with an Arabic keyboard layout too.
 - **Every state.** Loading, no matches, disconnected, too much traffic and a crashed reader. Use the Source menu to try them.
 
+- **Your own logs.** Paste, choose or drop a file: JSON lines, logfmt, web server access logs, syslog, plain text, or a saved API response, also as `.gz`. Different formats can be mixed. Stack traces stay with their event, and the original line is always one click away.
 - **An explanation for everyone.** “What is this?” tells the story in plain words, with live numbers from your own device.
 
 Press `?` for the shortcuts.
@@ -41,6 +42,8 @@ With the CPU slowed four times, the live stream still holds 60 fps with no block
 - JavaScript: 236 KB gzipped, plus a 5 KB worker. Most of it is React, React Aria, TanStack and Motion.
 - axe: no violations in light and dark, English and Arabic.
 
+- A file with 700,000 JSON lines opens in about 5 seconds, without blocking the page for more than 50 ms, and scrolls at 60 fps.
+
 Measure it yourself: `npm run build`, `npm run preview -- --port 4317`, then `npm run perf` (or `node tests/perf.mjs 4` for the slowed-down run).
 
 ## How it works
@@ -49,9 +52,10 @@ Measure it yourself: `npm run build`, `npm run preview -- --port 4317`, then `np
 source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ sort ─ 5 frames/s ─▶ React: about 30 rows
 ```
 
-- **Columns, not objects.** Events live in typed arrays, 24 bytes each, and repeated text is stored once. There is almost nothing for the garbage collector to do. See `src/engine/columns.ts`.
+- **Columns, not objects.** Events live in typed arrays, 33 bytes each, and repeated text is stored once. There is almost nothing for the garbage collector to do. See `src/engine/columns.ts`.
 - **Freezing is exact.** Every frame carries the number of its last event. Pausing sends that number back, so the frozen list ends on the row you saw, even if a thousand more arrived meanwhile. See `src/engine/engine.ts`.
 - **Overload is honest.** The worker reads for at most 40 ms of every 100. Past that it skips events and tells you how many. It never builds a queue.
+- **Reading unknown logs without guessing.** Loggers name the same thing differently, so `src/engine/formats.ts` knows the common names. What a line doesn’t say stays empty: an event without a status is never “below 400”. A bare duration is taken as milliseconds.
 - **The header is not sticky.** It used to be. But inside a scrolling area 15 million pixels tall, browsers round positions unevenly, and on displays scaled to 150% the header shook. It now lives outside that area and follows it sideways. A test compares its pixels while the rows scroll.
 - **The chart draws once a second.** New data arrives five times a second, but finished seconds never change, so the drawing is reused and slides along on the compositor.
 - **React Compiler, with two exceptions.** TanStack Virtual changes in place, and the table's resize and pinning methods hide what they read, so `useWindow.ts` and `LogTable.tsx` opt out. Everything else is compiled.
@@ -61,6 +65,8 @@ source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ so
 
 - The buffer holds 500,000 events, about 50 seconds at full speed. Phones hold about 300,000, because their rows are taller and browsers limit how tall a page element can be.
 - Sorting and brushing pause the stream.
+- Your own files can be up to 250 MB. If there are more events than fit, the last 500,000 are shown. Times without a time zone are read in yours.
+- There is no live connection to your own systems. A static page can’t safely hold the keys that would need.
 
 ## Built with
 
