@@ -1,0 +1,153 @@
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+@import 'tailwindcss';
+
+/*
+  Shared with Fieldnotes: graphite paper, two inks and the highlighter.
+  Tideline adds one colour, deep water. The highlighter marks where you stopped reading.
+*/
+:root,
+[data-theme='light'] {
+  --bg: #eef0f3;
+  --surface: #f7f8fa;
+  --raised: #ffffff;
+  --line: #dadee5;
+  --fg: #1c2230;
+  --muted: #555e6d;
+  --mark: #ffe270;
+  --mark-fg: #1c2230;
+  --warn: #7a4f00;
+  --danger: #b8252d;
+  --tide: #0f6b7a;
+  --tide-soft: #bcdce1;
+  --tide-fg: #ffffff;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --bg: #1b2029;
+  --surface: #20262f;
+  --raised: #272e39;
+  --line: #333b48;
+  --fg: #e6e8ec;
+  --muted: #a3abb9;
+  --mark: #f5d547;
+  --mark-fg: #1b2029;
+  --warn: #f0b849;
+  --danger: #ff8085;
+  --tide: #5fc3d0;
+  --tide-soft: #2b4f59;
+  --tide-fg: #14232a;
+  color-scheme: dark;
+}
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-quick: 120ms;
+  --dur-panel: 220ms;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-mark: var(--mark);
+  --color-mark-fg: var(--mark-fg);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-tide: var(--tide);
+  --color-tide-soft: var(--tide-soft);
+  --color-tide-fg: var(--tide-fg);
+  --font-sans: 'Inter Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+
+/* In a layer on purpose: Tailwind utilities can't override unlayered CSS. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    /* Tabular digits, so numbers don't wobble as they change. */
+    font-feature-settings: 'tnum', 'zero';
+    overflow: hidden;
+  }
+  :focus-visible {
+    outline: 2px solid var(--tide);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: default;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2rem;
+    padding-inline: 0.625rem;
+    border-radius: 6px;
+    white-space: nowrap;
+    color: var(--fg);
+    transition: background-color var(--dur-quick);
+  }
+  .btn[data-hovered] {
+    background: var(--raised);
+  }
+  .btn[data-pressed] {
+    background: var(--line);
+  }
+  .popover {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgb(10 14 22 / 0.28);
+    transition: opacity var(--dur-quick);
+  }
+  .popover[data-entering],
+  .popover[data-exiting] {
+    opacity: 0;
+  }
+  .log-row {
+    background: var(--surface);
+  }
+  .log-row[data-level='error'] {
+    background: color-mix(in oklab, var(--danger) 9%, var(--surface));
+  }
+  .log-row:hover {
+    background: var(--raised);
+  }
+  .log-row[aria-selected='true'] {
+    background: color-mix(in oklab, var(--tide) 18%, var(--surface));
+    --muted: var(--fg);
+  }
+  /* Pinned cells sit on top of the scrolling ones, so they need the row's own colour behind them. */
+  .log-row [data-pinned] {
+    background: inherit;
+  }
+  @media (pointer: coarse) {
+    .btn {
+      height: 2.5rem;
+      min-width: 2.5rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

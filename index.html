@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A live log console that stays readable at 10,000 events a second, in English and Arabic." />
+    <meta name="color-scheme" content="dark light" />
+    <title>Tideline</title>
+    <script>
+      // Theme, language and direction before first paint, so nothing flashes or flips.
+      ;(function () {
+        var p = {}
+        try { p = JSON.parse(localStorage.getItem('tideline')) || {} } catch (e) {}
+        var d = document.documentElement
+        d.dataset.theme = p.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+        if (p.locale === 'ar') { d.lang = 'ar'; d.dir = 'rtl' }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
