@@ -132,6 +132,7 @@ test('fits a phone', async ({ browser }) => {
   const page = await context.newPage()
   await page.goto('/')
   await expect(rows(page).first()).toBeVisible()
+  await page.getByRole('button', { name: 'More' }).tap()
   await page.getByRole('button', { name: 'Open logs' }).tap()
   await page.getByRole('button', { name: 'Fill in an example' }).tap()
   await page.getByRole('button', { name: 'Read these lines' }).tap()
@@ -141,6 +142,6 @@ test('fits a phone', async ({ browser }) => {
   const back = await edge('Back to the live demo')
   const title = (await page.getByRole('heading', { name: 'Tideline' }).boundingBox())!
   expect(back.x).toBeGreaterThanOrEqual(title.x + title.width)
-  expect((await edge('Open logs')).x).toBeGreaterThanOrEqual(back.x + back.width)
+  expect((await edge('What is this?')).x).toBeGreaterThanOrEqual(back.x + back.width)
   await context.close()
 })

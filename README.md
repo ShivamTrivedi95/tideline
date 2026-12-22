@@ -18,8 +18,8 @@ The live stream is simulated, a small made-up shop. You can also **open your own
 - **A full table.** Sort, resize, reorder, pin and hide columns.
 - **One key for Arabic.** Press `L` and the layout, timeline, resizing, digits, dates and plurals all switch. Paths, traces and the filter stay left to right, because they are code. Shortcuts work with an Arabic keyboard layout too.
 - **Every state.** Loading, no matches, disconnected, too much traffic and a crashed reader. Use the Source menu to try them.
-
 - **Your own logs.** Paste, choose or drop a file: JSON lines, logfmt, web server access logs, syslog, plain text, or a saved API response, also as `.gz`. Different formats can be mixed. Stack traces stay with their event, and the original line is always one click away.
+- **Phone to 4K.** Two-line rows and one menu on phones, dialogs that rise from the bottom edge, fewer columns on tablets and open foldables, and everything larger on 4K. On a foldable that reports its hinge, the rows take one half and the details the other.
 - **An explanation for everyone.** “What is this?” tells the story in plain words, with live numbers from your own device.
 
 Press `?` for the shortcuts.
@@ -33,15 +33,14 @@ Chrome, 1440 × 900, production build, Intel Core i7-1355U, 500,000 events in me
 | | Average fps | 95% of frames within | Main thread blocks over 50 ms | Slowest input response |
 |---|---|---|---|---|
 | Live stream | 60 | 17 ms | 0 | |
-| Typing a filter while live | 60 | 17 ms | 0 | 64 ms |
-| Scrolling fast while paused | 60 | 17 ms | 0 | 48 ms |
-| Sorting, then switching language four times | 60 | 17 ms | 0 | 40 ms |
+| Typing a filter while live | 60 | 17 ms | 0 | 56 ms |
+| Scrolling fast while paused | 60 | 17 ms | 0 | 40 ms |
+| Sorting, then switching language four times | 60 | 17 ms | 0 | 48 ms |
 
-With the CPU slowed four times, the live stream still holds 60 fps with no blocks over 50 ms. Typing drops to about 48 fps and fast scrolling to about 43, with some blocks of up to 75 ms, so those are the places to improve.
+With the CPU slowed four times, the live stream still holds 60 fps with no blocks over 50 ms. Typing drops to about 45 fps and fast scrolling to about 43, with some blocks of up to 90 ms, so those are the places to improve.
 
-- JavaScript: 236 KB gzipped, plus a 5 KB worker. Most of it is React, React Aria, TanStack and Motion.
+- JavaScript: 243 KB gzipped, plus an 8 KB worker. Most of it is React, React Aria, TanStack and Motion.
 - axe: no violations in light and dark, English and Arabic.
-
 - A file with 700,000 JSON lines opens in about 5 seconds, without blocking the page for more than 50 ms, and scrolls at 60 fps.
 
 Measure it yourself: `npm run build`, `npm run preview -- --port 4317`, then `npm run perf` (or `node tests/perf.mjs 4` for the slowed-down run).
@@ -58,12 +57,16 @@ source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ so
 - **Reading unknown logs without guessing.** Loggers name the same thing differently, so `src/engine/formats.ts` knows the common names. What a line doesn’t say stays empty: an event without a status is never “below 400”. A bare duration is taken as milliseconds.
 - **The header is not sticky.** It used to be. But inside a scrolling area 15 million pixels tall, browsers round positions unevenly, and on displays scaled to 150% the header shook. It now lives outside that area and follows it sideways. A test compares its pixels while the rows scroll.
 - **The chart draws once a second.** New data arrives five times a second, but finished seconds never change, so the drawing is reused and slides along on the compositor.
+- **Nothing already drawn changes shape.** The end of a smooth curve bends when the next point arrives, so the live chart stops just before that part. When the scale or the filter changes, heights glide to their new values, and a struggling device draws fewer steps in between. A test follows the dot on the curve and fails if it ever jumps. See `src/ui/useTide.ts`.
+- **Colours belong to the chart, not to the wave.** The chart library stretches a gradient over each shape, so every colour shifted when the tallest wave left the screen. Fixing them to the height of the chart keeps them still.
 - **React Compiler, with two exceptions.** TanStack Virtual changes in place, and the table's resize and pinning methods hide what they read, so `useWindow.ts` and `LogTable.tsx` opt out. Everything else is compiled.
 - **TanStack Table manages columns only.** It sees the rows on screen. Sorting and filtering half a million events happens in the worker.
 
 ## Limits
 
-- The buffer holds 500,000 events, about 50 seconds at full speed. Phones hold about 300,000, because their rows are taller and browsers limit how tall a page element can be.
+- The buffer holds 500,000 events, about 50 seconds at full speed. Phones hold about 300,000 and 4K screens about 380,000, because their rows are taller and browsers limit how tall a page element can be.
+- On a slow device the made-up history is cut short, so the stream is live within a few seconds. The chart then starts with a gap.
+- Screen sizes and the foldable hinge are tested in Chrome’s emulator, not on real devices.
 - Sorting and brushing pause the stream.
 - Your own files can be up to 250 MB. If there are more events than fit, the last 500,000 are shown. Times without a time zone are read in yours.
 - There is no live connection to your own systems. A static page can’t safely hold the keys that would need.

@@ -1,6 +1,6 @@
 import type { ColumnPinningState, ColumnSizingState } from '@tanstack/react-table'
 import { useState } from 'react'
-import { COLUMN_IDS } from './columns'
+import { COLUMN_IDS, COLUMN_SIZES } from './columns'
 
 const start = {
   columnOrder: COLUMN_IDS as string[],
@@ -9,21 +9,24 @@ const start = {
 }
 
 /** Column order, width, pinning and visibility, shared by the table and the Columns menu. */
-export function useColumnLayout(empty: string[], days: boolean) {
+export function useColumnLayout(empty: string[], days: boolean, tight: string[], scale: number) {
   const [columnSizing, setSizing] = useState<ColumnSizingState>({})
   const [rest, setRest] = useState(start)
-  const { columnOrder, columnVisibility, columnPinning } = rest
+  const { columnOrder, columnPinning } = rest
+  // What someone chose in the menu beats what the screen size suggests.
+  const columnVisibility: Record<string, boolean> = { ...Object.fromEntries(tight.map((id) => [id, false])), ...rest.columnVisibility }
+  const sizes = Object.fromEntries(Object.entries({ ...COLUMN_SIZES, ...(days && { ts: 176 }) }).map(([id, n]) => [id, Math.round(n * scale)]))
   return {
     state: {
       ...rest,
-      columnSizing: days ? { ts: 176, ...columnSizing } : columnSizing,
+      columnSizing: { ...sizes, ...columnSizing },
       columnVisibility: { ...columnVisibility, ...Object.fromEntries(empty.map((id) => [id, false])) },
     },
     /** Columns these logs have something for, in order. */
     available: columnOrder.filter((id) => !empty.includes(id)),
     setSizing,
     toggleVisible: (id: string) =>
-      setRest((s) => ({ ...s, columnVisibility: { ...columnVisibility, [id]: columnVisibility[id] === false } })),
+      setRest((s) => ({ ...s, columnVisibility: { ...s.columnVisibility, [id]: columnVisibility[id] === false } })),
     togglePinned: (id: string) =>
       setRest((s) => ({
         ...s,

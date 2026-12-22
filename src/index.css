@@ -4,40 +4,42 @@
 @import 'tailwindcss';
 
 /*
-  Shared with Fieldnotes: graphite paper, two inks and the highlighter.
-  Tideline adds one colour, deep water. The highlighter marks where you stopped reading.
+  Deep water: ink-blue paper and one rich blue. Amber and red are kept for things that need attention,
+  and the highlighter marks where you stopped reading.
 */
 :root,
 [data-theme='light'] {
-  --bg: #eef0f3;
-  --surface: #f7f8fa;
+  --bg: #ecf0f9;
+  --surface: #f7f9fe;
   --raised: #ffffff;
-  --line: #dadee5;
-  --fg: #1c2230;
-  --muted: #555e6d;
+  --line: #d3dbec;
+  --fg: #111a33;
+  --muted: #4d5975;
   --mark: #ffe270;
-  --mark-fg: #1c2230;
-  --warn: #7a4f00;
-  --danger: #b8252d;
-  --tide: #0f6b7a;
-  --tide-soft: #bcdce1;
+  --mark-fg: #111a33;
+  --warn: #8a4b00;
+  --danger: #b00d36;
+  --tide: #1f55e6;
+  --tide-soft: #c9d8ff;
   --tide-fg: #ffffff;
+  --deep: #4f7dff;
   color-scheme: light;
 }
 [data-theme='dark'] {
-  --bg: #1b2029;
-  --surface: #20262f;
-  --raised: #272e39;
-  --line: #333b48;
-  --fg: #e6e8ec;
-  --muted: #a3abb9;
-  --mark: #f5d547;
-  --mark-fg: #1b2029;
-  --warn: #f0b849;
-  --danger: #ff8085;
-  --tide: #5fc3d0;
-  --tide-soft: #2b4f59;
-  --tide-fg: #14232a;
+  --bg: #0b1122;
+  --surface: #0f172c;
+  --raised: #18223c;
+  --line: #27345a;
+  --fg: #e8edfa;
+  --muted: #9fadcc;
+  --mark: #ffd83d;
+  --mark-fg: #0b1122;
+  --warn: #ffb52e;
+  --danger: #ff6b85;
+  --tide: #5c9aff;
+  --tide-soft: #1f3a78;
+  --tide-fg: #07122b;
+  --deep: #2456f0;
   color-scheme: dark;
 }
 :root {
@@ -65,6 +67,16 @@
 
 /* In a layer on purpose: Tailwind utilities can't override unlayered CSS. */
 @layer base {
+  /* On very large screens everything grows together. viewport.ts holds the same steps. */
+  @media (width >= 2400px) {
+    html { font-size: 112.5%; }
+  }
+  @media (width >= 3000px) {
+    html { font-size: 125%; }
+  }
+  @media (width >= 3800px) {
+    html { font-size: 150%; }
+  }
   html,
   body,
   #root {
@@ -127,6 +139,77 @@
   }
   [dir='rtl'] .tide-edge {
     mask-image: linear-gradient(to left, transparent, #000 3%);
+  }
+  /* On a phone, dialogs rise from the bottom edge, within reach of a thumb. */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background: rgb(4 8 20 / 0.6);
+    transition: opacity var(--dur-panel);
+  }
+  .overlay[data-entering],
+  .overlay[data-exiting] {
+    opacity: 0;
+  }
+  .sheet {
+    width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  @media (width < 640px) {
+    .overlay {
+      place-items: end center;
+      padding: 2rem 0 0;
+    }
+    .sheet {
+      max-width: none;
+      border-width: 1px 0 0;
+      border-radius: 16px 16px 0 0;
+      transition: translate var(--dur-panel) var(--ease-out);
+    }
+    .sheet[data-entering],
+    .sheet[data-exiting] {
+      opacity: 1;
+      translate: 0 100%;
+    }
+  }
+  .detail {
+    width: 100%;
+  }
+  @media (width >= 640px) {
+    .detail {
+      width: 24rem;
+    }
+  }
+  /* With room to spare, the details sit beside the rows instead of over them. */
+  @media (width >= 1536px) {
+    .beside-detail {
+      padding-inline-end: 24rem;
+    }
+  }
+  /* An open foldable with a hinge: rows on one half, details and dialogs on the other, nothing across the fold. */
+  @media (horizontal-viewport-segments: 2) {
+    .detail {
+      width: env(viewport-segment-width 1 0);
+    }
+    .beside-detail {
+      padding-inline-end: calc(100vw - env(viewport-segment-right 0 0));
+    }
+    .overlay {
+      padding-left: calc(env(viewport-segment-left 1 0) + 1rem);
+      padding-right: 1rem;
+    }
+    [dir='rtl'] .detail {
+      width: env(viewport-segment-width 0 0);
+    }
+    [dir='rtl'] .beside-detail {
+      padding-inline-end: env(viewport-segment-left 1 0);
+    }
   }
   .log-row[data-level='error'] {
     background: color-mix(in oklab, var(--danger) 9%, var(--surface));

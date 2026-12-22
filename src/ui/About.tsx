@@ -65,21 +65,21 @@ export function About({ isOpen, onOpenChange, frame, onDemo }: Props) {
   const { t } = useI18n()
   const a = t.about
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-3 sm:p-6">
-      <Modal className="popover max-h-full w-full max-w-2xl overflow-auto overscroll-contain">
-        <Dialog className="p-5 leading-relaxed outline-none sm:p-8">
-          <div className="flex items-start justify-between gap-4">
-            <Heading slot="title" className="text-2xl leading-tight font-semibold tracking-tight text-balance">{a.headline}</Heading>
+    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="overlay">
+      <Modal className="popover sheet sm:max-w-2xl">
+        <Dialog className="px-5 pb-6 leading-relaxed outline-none sm:px-8 sm:pb-8">
+          <div className="sticky top-0 z-10 -mx-5 flex items-start justify-between gap-4 bg-raised px-5 pt-5 pb-2 sm:-mx-8 sm:px-8 sm:pt-8">
+            <Heading slot="title" className="text-xl leading-tight sm:text-2xl font-semibold tracking-tight text-balance">{a.headline}</Heading>
             <Button slot="close" className="btn -me-2 px-2!" aria-label={t.close}><CloseIcon /></Button>
           </div>
-          <div className="mt-4 grid gap-3 text-[0.9375rem] text-pretty">
+          <div className="mt-2 grid gap-3 text-[0.9375rem] text-pretty">
             {a.story.map((p) => <p key={p}>{p}</p>)}
           </div>
 
           <h3 className="mt-8 text-base font-semibold">{a.tryTitle}</h3>
           <ul className="mt-2 divide-y divide-line border-y border-line">
             {DEMOS.map((demo) => (
-              <li key={demo} className="flex items-center justify-between gap-4 py-3">
+              <li key={demo} className="flex items-center justify-between gap-x-4 gap-y-2 py-3 max-sm:flex-col max-sm:items-start">
                 <span className="text-pretty">{a.demos[demo].text}</span>
                 <Button className="btn shrink-0 border border-line" onPress={() => { onOpenChange(false); onDemo(demo) }}>{a.demos[demo].action}</Button>
               </li>

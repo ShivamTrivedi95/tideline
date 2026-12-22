@@ -4,16 +4,16 @@ import { focusDisabled } from '@tanstack/charts/focus/disabled'
 import { scaleLinear } from '@tanstack/charts/scales/linear'
 import { Chart } from '@tanstack/react-charts'
 import { curveMonotoneX } from 'd3-shape'
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Slider, SliderThumb, SliderTrack } from 'react-aria-components'
 import { BIN_COUNT, BIN_MS, type Bins, type Frame, type TimeRange } from '../engine/schema'
 import { useI18n } from '../lib/i18n'
+import { LIVE_EDGE, useFlow, useGlide } from './useTide'
 
-type Props = { frame: Frame; /** A finished file, not the last minute of a stream. */ whole: boolean; range: TimeRange | null; onRange: (range: TimeRange | null) => void; onStart: () => void }
+type Props = { height: number; frame: Frame; /** A finished file, not the last minute of a stream. */ whole: boolean; range: TimeRange | null; onRange: (range: TimeRange | null) => void; onStart: () => void }
 
 /** The newest second is still filling up, so the line stops before it instead of plunging to zero. */
 const DRAWN = BIN_COUNT - 1
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const percent = (bin: number) => `${(bin / BIN_COUNT) * 100}%`
 
 /** A round number with some headroom. Coarse steps on purpose, so the scale rarely changes under the reader. */
@@ -30,21 +30,35 @@ const at = ({ counts }: Pick<Bins, 'counts'>, bin: number) => {
   return { total: other + warn + error, warn, error }
 }
 
-/** On a short screen the rows need the space more than the chart does. */
-const HEIGHT = innerHeight < 760 ? 80 : 128
-/** The chart with its axis, so the page can hold its place while loading. */
-export const TIMELINE_HEIGHT = HEIGHT + 41
+/** The axis under the chart and the space above it. Together with the chart's height, this holds its place while loading. */
+export const AXIS = '2.5rem'
 
 const curve = d3Curve(curveMonotoneX)
-const fade = (id: string, colour: string, top: number, bottom: number) => ({
-  id, x1: 0, y1: 0, x2: 0, y2: 1,
-  stops: [{ offset: 0, color: `var(--${colour})`, opacity: top }, { offset: 1, color: `var(--${colour})`, opacity: bottom }],
-})
+/**
+ * Colours are fixed to the height of the chart, so a wave gets brighter as it rises.
+ * Chart libraries usually stretch them over each shape, and then every colour shifts when the tallest wave leaves.
+ */
+function Gradients({ height }: { height: number }) {
+  const fades = {
+    calm: [['tide', 0.95], ['deep', 0.62], ['deep', 0.3], ['deep', 0.04]],
+    warn: [['warn', 1], ['warn', 0.95], ['warn', 0.8], ['warn', 0.4]],
+    error: [['danger', 1], ['danger', 0.95], ['danger', 0.85], ['danger', 0.45]],
+  } as const
+  return (
+    <svg aria-hidden className="absolute size-0">
+      <defs>
+        {Object.entries(fades).map(([id, stops]) => (
+          <linearGradient key={id} id={`tide-${id}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={height}>
+            {stops.map(([colour, opacity], i) => <stop key={i} offset={i / 3} style={{ stopColor: `var(--${colour})`, stopOpacity: opacity }} />)}
+          </linearGradient>
+        ))}
+      </defs>
+    </svg>
+  )
+}
 
-/** Takes its data as text: the finished seconds only change once a second, and equal text means no new drawing. */
-function Waves({ data, drawn, max, rtl }: { data: string; drawn: number; max: number; rtl: boolean }) {
+function Waves({ counts, drawn, max, rtl, height }: { counts: number[]; drawn: number; max: number; rtl: boolean; height: number }) {
   const definition = useMemo(() => {
-    const counts = data.split(',').map(Number)
     const seconds = Array.from({ length: drawn }, (_, i) => ({ x: i + 0.5, ...at({ counts }, i) }))
     const rows = [{ ...seconds[0], x: 0 }, ...seconds, { ...seconds[drawn - 1], x: drawn }]
       .map(({ x, total, warn, error }) => ({ x, total, error, trouble: error + warn }))
@@ -52,13 +66,13 @@ function Waves({ data, drawn, max, rtl }: { data: string; drawn: number; max: nu
       guides: false,
       margin: 0,
       marks: [
-        areaY(rows, { x: 'x', y1: 'trouble', y2: 'total', fill: 'url(#calm)', fillOpacity: 1, curve }),
-        areaY(rows, { x: 'x', y1: 'error', y2: 'trouble', fill: 'url(#warn)', fillOpacity: 1, curve }),
-        areaY(rows, { x: 'x', y1: 0, y2: 'error', fill: 'url(#error)', fillOpacity: 1, curve }),
+        areaY(rows, { x: 'x', y1: 'trouble', y2: 'total', fill: 'url(#tide-calm)', fillOpacity: 1, curve }),
+        areaY(rows, { x: 'x', y1: 'error', y2: 'trouble', fill: 'url(#tide-warn)', fillOpacity: 1, curve }),
+        areaY(rows, { x: 'x', y1: 0, y2: 'error', fill: 'url(#tide-error)', fillOpacity: 1, curve }),
+        lineY(rows, { x: 'x', y: 'total', stroke: 'color-mix(in srgb, var(--tide) 16%, transparent)', strokeWidth: 7, curve }),
         lineY(rows, { x: 'x', y: 'error', stroke: 'var(--danger)', strokeWidth: 1.25, curve }),
-        lineY(rows, { x: 'x', y: 'total', stroke: 'var(--tide)', strokeWidth: 1.75, curve }),
+        lineY(rows, { x: 'x', y: 'total', stroke: 'var(--tide)', strokeWidth: 2, curve }),
       ],
-      gradients: [fade('calm', 'tide', 0.5, 0.02), fade('warn', 'warn', 0.8, 0.5), fade('error', 'danger', 0.75, 0.35)],
       scales: {
         x: { scale: scaleLinear([0, BIN_COUNT], [0, 1]), reverse: rtl },
         y: { scale: scaleLinear([0, max], [0, 1]) },
@@ -66,33 +80,51 @@ function Waves({ data, drawn, max, rtl }: { data: string; drawn: number; max: nu
       focus: focusDisabled,
       keyboard: false,
     })
-  }, [data, drawn, max, rtl])
-  return <Chart definition={definition} ariaLabel="" className="!h-full" height={HEIGHT} tabIndex={-1} />
+  }, [counts, drawn, max, rtl])
+  return <Chart definition={definition} ariaLabel="" className="!h-full" height={height} tabIndex={-1} />
 }
 
-/** Data arrives a second at a time. Sliding each new second in makes the minute flow instead of jump. */
-function useFlow(start: number, live: boolean, rtl: boolean) {
-  const layer = useRef<HTMLDivElement>(null)
-  const flow = useRef<{ from: number; animation: Animation } | null>(null)
-  useLayoutEffect(() => {
-    if (!live || calm) return
-    const { from = 0, animation } = flow.current ?? {}
-    // Frames are not exactly a second apart, so begin wherever the last slide had got to.
-    const left = animation?.playState === 'running' ? from - Number(animation.currentTime) / BIN_MS : 0
-    const next = Math.min(1.5, left + 1)
-    animation?.cancel()
-    flow.current = {
-      from: next,
-      animation: layer.current!.animate(
-        [{ transform: `translateX(${(rtl ? -next : next) * (100 / BIN_COUNT)}%)` }, { transform: 'none' }],
-        { duration: next * BIN_MS },
-      ),
-    }
-  }, [start, live, rtl])
-  return layer
+type TideProps = { data: string; start: number; ms: number; max: number; drawn: number; live: boolean; whole: boolean; rtl: boolean; gone: number; height: number }
+
+/** The moving part, on its own, so a glide redraws the waves and nothing around them. */
+function Tide({ data, start, ms, max, drawn, live, whole, rtl, gone, height }: TideProps) {
+  const shown = useGlide(start, ms, max, data)
+  const { layer, dot } = useFlow(shown, live, rtl, height)
+  const hidden = percent(BIN_COUNT - (whole ? BIN_COUNT : live ? LIVE_EDGE : DRAWN))
+  return (
+    <>
+      <Gradients height={height} />
+      <div
+        aria-hidden
+        className={`overflow-hidden transition-[clip-path] duration-300 ${whole ? '' : 'tide-edge'}`}
+        style={{ height, clipPath: `inset(0 ${rtl ? 0 : hidden} 0 ${rtl ? hidden : 0})` }}
+      >
+        <div ref={layer} className="relative h-full">
+          <Waves counts={shown.counts} drawn={drawn} max={shown.max} rtl={rtl} height={height} />
+          {/* Seconds that have left the buffer: counted, but no longer readable. They sink back instead of being cut off. */}
+          {gone > 0 && (
+            <div
+              className="absolute inset-y-0 start-0"
+              style={{
+                width: percent(gone + 3),
+                background: `linear-gradient(to ${rtl ? 'left' : 'right'}, color-mix(in srgb, var(--bg) 72%, transparent) ${(gone / (gone + 3)) * 60}%, transparent)`,
+              }}
+            />
+          )}
+        </div>
+      </div>
+      {live && (
+        <span aria-hidden className="absolute top-3" style={{ insetInlineStart: percent(LIVE_EDGE) }}>
+          <span ref={dot} className="absolute block will-change-transform">
+            <span data-testid="dot" className="absolute -start-1 -top-1 size-2 rounded-full bg-tide ring-4 ring-tide/30" />
+          </span>
+        </span>
+      )}
+    </>
+  )
 }
 
-export function Timeline({ frame, whole, range, onRange, onStart }: Props) {
+export function Timeline({ height, frame, whole, range, onRange, onStart }: Props) {
   const { t, dir, time: clock, timeMs, integer, compact } = useI18n()
   const rtl = dir === 'rtl'
   const brushFrom = useRef<number | null>(null)
@@ -102,7 +134,6 @@ export function Timeline({ frame, whole, range, onRange, onStart }: Props) {
   const time = ms < BIN_MS ? timeMs : clock
   const drawn = whole ? BIN_COUNT : DRAWN
   const label = whole ? t.allTime : t.timeline
-  const layer = useFlow(start, live, rtl)
 
   let peak = 0
   for (let i = 0; i < drawn; i++) peak = Math.max(peak, at(bins, i).total)
@@ -132,7 +163,7 @@ export function Timeline({ frame, whole, range, onRange, onStart }: Props) {
   return (
     <section aria-label={label} className="relative ps-10">
       {[max, max / 2].map((n, i) => (
-        <div key={i} aria-hidden className="absolute inset-x-0 flex h-0 items-center gap-2 text-xs text-muted" style={{ top: 12 + (i * HEIGHT) / 2 }}>
+        <div key={i} aria-hidden className="absolute inset-x-0 flex h-0 items-center gap-2 text-xs text-muted" style={{ top: `calc(0.75rem + ${(i * height) / 2}px)` }}>
           <span className="w-8 text-end">{compact(n)}</span>
           <span className="h-px flex-1 bg-line/70" />
         </div>
@@ -145,19 +176,8 @@ export function Timeline({ frame, whole, range, onRange, onStart }: Props) {
         onChange={(v) => select((v as number[])[0], (v as number[])[1])}
       >
         <SliderTrack className="group relative border-b border-line pt-3">
-          <div aria-hidden className={`overflow-hidden ${whole ? '' : 'tide-edge'}`} style={{ height: HEIGHT }}>
-            <div ref={layer} className="relative h-full">
-              <Waves data={counts.slice(0, drawn * 3).join()} drawn={drawn} max={max} rtl={rtl} />
-              {live && (
-                <span
-                  className="absolute -ms-1 size-2 -translate-y-1/2 rounded-full bg-tide ring-4 ring-tide/25"
-                  style={{ insetInlineStart: percent(DRAWN), top: `${(1 - at(bins, DRAWN - 1).total / max) * 100}%` }}
-                />
-              )}
-            </div>
-          </div>
-          {/* Seconds that have left the buffer: counted, but no longer readable. */}
-          {gone > 0 && <div className="pointer-events-none absolute inset-y-0 start-0 bg-bg/60" style={{ width: percent(gone) }} />}
+          {/* As text, because the finished seconds change once a second while frames come five times as often. */}
+          <Tide data={counts.slice(0, drawn * 3).join()} {...{ start, ms, max, drawn, live, whole, rtl, gone, height }} />
           <div
             className="absolute inset-0 cursor-crosshair touch-pan-y"
             data-testid="brush"

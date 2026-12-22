@@ -208,7 +208,9 @@ test('the header never moves by a pixel, live or scrolling, on a scaled display'
 })
 
 test('the header follows the rows sideways, and a filter mistake moves nothing', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 700 })
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await page.getByRole('separator', { name: /Path/ }).focus()
+  for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
   await page.getByTestId('scroller').evaluate((el) => (el.scrollLeft = 200))
   const left = (el: Element) => Math.round(el.getBoundingClientRect().left)

@@ -31,8 +31,11 @@ let owed = 0
 /** Traffic breathes. Two slow waves that don't line up, averaging out to the chosen rate. */
 const swell = (ts: number) => 1 + 0.22 * Math.sin(ts / 6800) + 0.12 * Math.sin(ts / 2100)
 
+/** On a slow device, a gap in the made-up history is better than a stream that is still catching up. */
+const HISTORY_MS = 2500
+
 /** Reads recent history first, in small steps so frames and messages still get through. */
-function backfill(from: number) {
+function backfill(from: number, began = performance.now()) {
   const until = performance.now() + BUDGET_MS
   let at = from
   while (at < Date.now() && performance.now() < until) {
@@ -42,8 +45,8 @@ function backfill(from: number) {
     at += TICK_MS
     engine!.ingest(lines, at)
   }
-  if (at < Date.now()) return setTimeout(backfill, 8, at)
-  last = at
+  if (at < Date.now() && performance.now() - began < HISTORY_MS) return setTimeout(backfill, 8, at, began)
+  last = Math.max(at, Date.now() - TICK_MS)
   setInterval(tick, TICK_MS)
 }
 function tick() {

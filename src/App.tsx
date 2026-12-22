@@ -13,26 +13,20 @@ import { Detail } from './ui/Detail'
 import { FilterBar } from './ui/FilterBar'
 import { FileIcon, HelpIcon, PauseIcon, PlayIcon, ThemeIcon } from './ui/icons'
 import { LogTable, ROW, ROW_COMPACT } from './ui/LogTable'
-import { ColumnsMenu, HelpDialog, SourceMenu } from './ui/menus'
+import { ColumnsMenu, HelpDialog, MoreMenu, SourceMenu } from './ui/menus'
 import { DropAnywhere, OpenLogs } from './ui/OpenLogs'
-import { Timeline, TIMELINE_HEIGHT } from './ui/Timeline'
+import { AXIS, Timeline } from './ui/Timeline'
 import { useColumnLayout } from './ui/useColumnLayout'
+import { scaleFor, useViewport } from './ui/viewport'
 
-const small = matchMedia('(max-width: 639px)')
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 /** Firefox stops laying elements out past about 17.8 million pixels, which caps how tall the list can be. */
 const MAX_HEIGHT = 17_000_000
 
 const client = new StreamClient({
-  capacity: Math.min(500_000, Math.floor(MAX_HEIGHT / (Math.min(screen.width, screen.height) < 640 ? ROW_COMPACT : ROW))),
+  capacity: Math.min(500_000, Math.floor(MAX_HEIGHT / (Math.min(screen.width, screen.height) < 640 ? ROW_COMPACT : ROW * scaleFor(screen.width)))),
   frameMs: calm ? 1000 : 200,
 })
-
-const useSmall = () =>
-  useSyncExternalStore(
-    (l) => (small.addEventListener('change', l), () => small.removeEventListener('change', l)),
-    () => small.matches,
-  )
 
 type Selection = { index: number | null; row: LogRow }
 
@@ -50,8 +44,8 @@ export default function App() {
   const [help, setHelp] = useState(false)
   const [about, setAbout] = useState(false)
   const [opening, setOpening] = useState(false)
-  const layout = useColumnLayout(file?.empty ?? [], file?.days ?? false)
-  const compact = useSmall()
+  const { compact, tight, scale, chart } = useViewport()
+  const layout = useColumnLayout(file?.empty ?? [], file?.days ?? false, tight, scale)
   const filter = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const scrollTo = useRef<(index: number) => void>(null)
@@ -154,7 +148,7 @@ export default function App() {
         <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
           <div className="flex h-dvh flex-col">
             <header className="flex h-13 shrink-0 items-center gap-1 px-3 sm:px-4">
-              <h1 className="me-3 flex items-center gap-2 text-base font-semibold tracking-tight" dir="ltr"><img src="./favicon.svg" alt="" className="size-5" />Tideline</h1>
+              <h1 className="me-2 flex sm:me-3 items-center gap-2 text-base font-semibold tracking-tight" dir="ltr"><img src="./favicon.svg" alt="" className="size-5" /><span className="max-[23rem]:sr-only">Tideline</span></h1>
               {own ? (
                 <>
                   <Button className="btn border border-line" aria-label={t.backToDemo} onPress={backToDemo}><span className="sm:hidden">{t.liveDemo}</span><span className="max-sm:hidden">{t.backToDemo}</span></Button>
@@ -162,31 +156,33 @@ export default function App() {
                 </>
               ) : (
               <>
-              <Button className="btn border border-line" onPress={paused ? resume : client.pause} isDisabled={!frame}>
+              <Button className="btn border border-line" aria-label={paused ? t.resume : t.pause} onPress={paused ? resume : client.pause} isDisabled={!frame}>
                 {paused ? <PlayIcon /> : <PauseIcon />}
-                {paused ? t.resume : t.pause}
+                <span className="max-sm:hidden">{paused ? t.resume : t.pause}</span>
               </Button>
-              <p className="ms-2 truncate max-sm:hidden">
+              <p className="ms-2 min-w-0 truncate">
                 <span className={offline ? 'text-danger' : paused ? '' : 'text-tide'}>{offline ? t.offline : paused ? t.paused : t.live}</span>
-                {frame && !offline && <span className="ms-2 text-muted">{t.perSecond(integer(frame.received))}</span>}
+                {frame && !offline && <span className="ms-2 text-muted max-md:hidden">{t.perSecond(integer(frame.received))}</span>}
               </p>
               </>
               )}
               <div className="ms-auto flex shrink-0 items-center">
+                {!compact && (
+                <>
                 <Button className="btn" aria-label={t.open.button} onPress={() => setOpening(true)}><FileIcon /><span className="hidden lg:inline">{t.open.button}</span></Button>
                 {!own && <SourceMenu source={source} onChange={client.setSource} />}
-                {!compact && <ColumnsMenu layout={layout} />}
+                <ColumnsMenu layout={layout} />
                 <Button className="btn" onPress={toggleLanguage}>
                   <span lang={locale === 'ar' ? 'en' : 'ar'}>{t.switchLanguage}</span>
                 </Button>
                 <Button className="btn" aria-label={t.theme} onPress={toggleTheme}><ThemeIcon /></Button>
+                </>
+                )}
                 {(introduced || own) && (
-                  <>
-                    <Button className="btn max-lg:hidden" onPress={() => setAbout(true)}>{t.about.title}</Button>
-                    <Button className="btn lg:hidden" aria-label={t.about.title} onPress={() => setAbout(true)}><HelpIcon /></Button>
-                  </>
+                  <Button className="btn" onPress={() => setAbout(true)}>{t.about.title}</Button>
                 )}
                 <Button className="btn max-lg:hidden" aria-label={t.help} onPress={() => setHelp(true)}><HelpIcon /></Button>
+                {compact && <MoreMenu source={own ? null : source} onSource={client.setSource} onOpen={() => setOpening(true)} onLanguage={toggleLanguage} onTheme={toggleTheme} />}
               </div>
             </header>
             {!introduced && !own && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
@@ -194,7 +190,7 @@ export default function App() {
             <main className="flex min-h-0 flex-1 flex-col">
               <div className="px-3 pt-2 sm:px-4">
                 <FilterBar value={query} names={names} placeholder={own ? t.filterOwn : t.filterPlaceholder} onChange={changeQuery} inputRef={filter} />
-                <div className="flex min-h-12 flex-wrap items-center gap-x-5 pt-1">
+                <div className="flex min-h-12 flex-wrap items-center gap-x-5 pt-1 [@media(height<480px)]:min-h-9">
                   <span className="text-base font-semibold">{frame ? t.matching(count) : own ? '' : t.loading}</span>
                   {frame && (count > 0 || range) && (
                     <>
@@ -217,7 +213,7 @@ export default function App() {
                     </>
                   )}
                 </div>
-                {file && !file.timed ? <p className="pb-3 text-muted">{t.untimed}</p> : frame ? <Timeline key={file?.name} frame={frame} whole={Boolean(file)} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div style={{ height: TIMELINE_HEIGHT }} />}
+                {chart === 0 ? null : file && !file.timed ? <p className="pb-3 text-muted">{t.untimed}</p> : frame ? <Timeline key={file?.name} height={chart} frame={frame} whole={Boolean(file)} range={range} onStart={client.pause} onRange={(r) => { loseIndex(); client.setRange(r) }} /> : <div style={{ height: `calc(${chart}px + ${AXIS})` }} />}
               </div>
 
               {file && file.kept < file.events && <p className="border-y border-line bg-raised px-4 py-1.5">{t.kept(integer(file.kept), integer(file.events))}</p>}
@@ -247,6 +243,7 @@ export default function App() {
                   <Message title={frame ? t.waiting : t.loading} />
                 ) : (
                   <>
+                    <div className={`h-full ${detailOpen ? 'beside-detail' : ''}`}>
                     <LogTable
                       client={client}
                       frame={frame}
@@ -255,6 +252,7 @@ export default function App() {
                       whole={own}
                       sort={sort}
                       compact={compact}
+                      scale={scale}
                       layout={layout}
                       active={selection?.index ?? null}
                       scroller={scroller}
@@ -262,6 +260,7 @@ export default function App() {
                       onSort={(s) => { loseIndex(); client.setSort(s) }}
                       onOpen={(index, row) => { client.pause(); setSelection({ index, row }); setDetailOpen(true) }}
                     />
+                    </div>
                     {count === 0 && (
                       <Message
                         title={t.empty}
@@ -285,7 +284,7 @@ export default function App() {
                     <m.aside
                       key="detail"
                       aria-label={t.details}
-                      className="absolute inset-y-0 end-0 z-30 w-full border-s border-line bg-raised sm:w-96"
+                      className="detail absolute inset-y-0 end-0 z-30 border-s border-line bg-raised"
                       initial={{ x: i18n.dir === 'rtl' ? '-100%' : '100%' }}
                       animate={{ x: 0 }}
                       exit={{ x: i18n.dir === 'rtl' ? '-100%' : '100%' }}

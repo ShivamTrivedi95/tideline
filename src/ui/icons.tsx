@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 const icon = (body: ReactNode, flips = false) =>
   function Icon() {
     return (
-      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={flips ? 'rtl:-scale-x-100' : undefined}>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`size-4 shrink-0 ${flips ? 'rtl:-scale-x-100' : ''}`}>
         {body}
       </svg>
     )
@@ -18,6 +18,8 @@ export const CloseIcon = icon(<path d="M4 4l8 8M12 4l-8 8" />)
 export const ColumnsIcon = icon(<path d="M2.500 3h11v10h-11zM6.200 3v10M9.800 3v10" />)
 export const SourceIcon = icon(<path d="M2 8h2.500l2-4.500 3 9 2-4.500H14" />)
 export const FileIcon = icon(<path d="M9 2H4v12h8V5zM9 2v3h3M6.500 8.500h3M6.500 11h3" />)
+export const MoreIcon = icon(<path d="M3.500 8v.01M8 8v.01M12.500 8v.01" strokeWidth="2" />)
+export const LanguageIcon = icon(<><circle cx="8" cy="8" r="6" /><path d="M2 8h12M8 2c4 4 4 8 0 12M8 2c-4 4-4 8 0 12" /></>)
 export const PinIcon = icon(<path d="M6 2.500h4M6.500 2.500v4L4.500 9h7l-2-2.500v-4M8 9v4.500" />)
 export const UpIcon = icon(<path d="M8 12.500v-9M4.500 7L8 3.500 11.500 7" />)
 export const DownIcon = icon(<path d="M8 3.500v9M4.500 9L8 12.500 11.500 9" />)

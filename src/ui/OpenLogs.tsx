@@ -30,8 +30,8 @@ export function OpenLogs({ isOpen, problem, onOpenChange, onLogs }: Props) {
   const [text, setText] = useState('')
   const o = t.open
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-3 sm:p-6">
-      <Modal className="popover max-h-full w-full max-w-xl overflow-auto">
+    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="overlay">
+      <Modal className="popover sheet sm:max-w-xl">
         <Dialog className="p-5 leading-relaxed outline-none sm:p-7">
           <div className="flex items-start justify-between gap-4">
             <Heading slot="title" className="text-xl font-semibold tracking-tight">{o.title}</Heading>

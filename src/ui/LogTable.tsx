@@ -25,6 +25,7 @@ type Props = {
   whole: boolean
   sort: Sort | null
   compact: boolean
+  scale: number
   layout: ColumnLayout
   active: number | null
   scroller: RefObject<HTMLDivElement | null>
@@ -36,9 +37,9 @@ type Props = {
 export function LogTable(props: Props) {
   // The resize handlers and pinned offsets are read through table methods the compiler can't see into.
   'use no memo'
-  const { client, frame, paused, whole, sort, compact, layout, active, scroller, onSort, onOpen } = props
+  const { client, frame, paused, whole, sort, compact, scale, layout, active, scroller, onSort, onOpen } = props
   const { t, dir } = useI18n()
-  const rowHeight = compact ? ROW_COMPACT : ROW
+  const rowHeight = (compact ? ROW_COMPACT : ROW) * scale
   const view = useWindow(client, scroller, frame.count, rowHeight)
   const table = useTable({
     features,

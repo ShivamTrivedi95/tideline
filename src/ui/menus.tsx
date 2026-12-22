@@ -3,7 +3,7 @@ import type { SourceState } from '../engine/client'
 import type { Scenario } from '../engine/source'
 import { useI18n } from '../lib/i18n'
 import { SHORTCUTS } from '../lib/shortcuts'
-import { CheckIcon, CloseIcon, ColumnsIcon, DownIcon, PinIcon, SourceIcon, UpIcon } from './icons'
+import { CheckIcon, CloseIcon, ColumnsIcon, DownIcon, FileIcon, LanguageIcon, MoreIcon, PinIcon, SourceIcon, ThemeIcon, UpIcon } from './icons'
 import type { ColumnId } from './columns'
 import type { ColumnLayout } from './useColumnLayout'
 
@@ -57,7 +57,9 @@ export function ColumnsMenu({ layout }: { layout: ColumnLayout }) {
 
 const RATES = [10, 1000, 10_000]
 
-export function SourceMenu({ source, onChange }: { source: SourceState; onChange: (patch: Partial<SourceState>) => void }) {
+type SourceProps = { source: SourceState; onChange: (patch: Partial<SourceState>) => void }
+
+function SourceOptions({ source, onChange }: SourceProps) {
   const { t, integer } = useI18n()
   const options: [Scenario | 'offline', string][] = [
     ['normal', t.sourceNormal],
@@ -66,42 +68,79 @@ export function SourceMenu({ source, onChange }: { source: SourceState; onChange
     ['offline', t.sourceOffline],
   ]
   return (
+    <>
+      <RadioGroup
+        aria-label={t.source}
+        value={source.connected ? source.scenario : 'offline'}
+        onChange={(v) => onChange(v === 'offline' ? { connected: false } : { connected: true, scenario: v as Scenario })}
+        className="flex flex-col"
+      >
+        {options.map(([value, label]) => (
+          <Radio key={value} value={value} className="group flex items-center gap-2.5 rounded-md px-1.5 py-1.5 data-[hovered]:bg-surface data-[focus-visible]:outline-2 data-[focus-visible]:outline-tide">
+            <span className="size-4 rounded-full border border-muted group-data-[selected]:border-[5px] group-data-[selected]:border-tide" />
+            {label}
+          </Radio>
+        ))}
+      </RadioGroup>
+      <p className="mt-3 mb-1.5 px-1.5 text-muted">{t.perSecond('').trim()}</p>
+      <ToggleButtonGroup
+        aria-label={t.rate}
+        selectionMode="single"
+        disallowEmptySelection
+        isDisabled={!source.connected || source.scenario === 'overload'}
+        selectedKeys={[source.rate]}
+        onSelectionChange={(keys) => onChange({ rate: Number([...keys][0]) })}
+        className="flex gap-1 data-[disabled]:opacity-40"
+      >
+        {RATES.map((r) => (
+          <ToggleButton key={r} id={r} className="btn flex-1 border border-line data-[selected]:border-tide data-[selected]:bg-tide data-[selected]:text-tide-fg">
+            {integer(r)}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </>
+  )
+}
+
+export function SourceMenu(props: SourceProps) {
+  const { t } = useI18n()
+  return (
     <DialogTrigger>
       <Button className="btn" aria-label={t.source}>
         <SourceIcon />
         <span className="hidden lg:inline">{t.source}</span>
       </Button>
       <Popover className="popover w-64" placement="bottom end">
-        <Dialog className="p-3 outline-none" aria-label={t.source}>
-          <RadioGroup
-            aria-label={t.source}
-            value={source.connected ? source.scenario : 'offline'}
-            onChange={(v) => onChange(v === 'offline' ? { connected: false } : { connected: true, scenario: v as Scenario })}
-            className="flex flex-col"
-          >
-            {options.map(([value, label]) => (
-              <Radio key={value} value={value} className="group flex items-center gap-2.5 rounded-md px-1.5 py-1.5 data-[hovered]:bg-surface data-[focus-visible]:outline-2 data-[focus-visible]:outline-tide">
-                <span className="size-4 rounded-full border border-muted group-data-[selected]:border-[5px] group-data-[selected]:border-tide" />
-                {label}
-              </Radio>
-            ))}
-          </RadioGroup>
-          <p className="mt-3 mb-1.5 px-1.5 text-muted">{t.perSecond('').trim()}</p>
-          <ToggleButtonGroup
-            aria-label={t.rate}
-            selectionMode="single"
-            disallowEmptySelection
-            isDisabled={!source.connected || source.scenario === 'overload'}
-            selectedKeys={[source.rate]}
-            onSelectionChange={(keys) => onChange({ rate: Number([...keys][0]) })}
-            className="flex gap-1 data-[disabled]:opacity-40"
-          >
-            {RATES.map((r) => (
-              <ToggleButton key={r} id={r} className="btn flex-1 border border-line data-[selected]:border-tide data-[selected]:bg-tide data-[selected]:text-tide-fg">
-                {integer(r)}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
+        <Dialog className="p-3 outline-none" aria-label={t.source}><SourceOptions {...props} /></Dialog>
+      </Popover>
+    </DialogTrigger>
+  )
+}
+
+type MoreProps = { source: SourceState | null; onSource: SourceProps['onChange']; onOpen: () => void; onLanguage: () => void; onTheme: () => void }
+
+/** Everything that doesn't fit in the header of a phone, with its name written out. */
+export function MoreMenu({ source, onSource, onOpen, onLanguage, onTheme }: MoreProps) {
+  const { t, locale } = useI18n()
+  const item = 'btn w-full justify-start!'
+  return (
+    <DialogTrigger>
+      <Button className="btn px-2!" aria-label={t.more}><MoreIcon /></Button>
+      <Popover className="popover w-68 overflow-auto" placement="bottom end">
+        <Dialog className="p-2 outline-none" aria-label={t.more}>
+          {({ close }) => (
+            <>
+              <Button className={item} onPress={() => { close(); onOpen() }}><FileIcon />{t.open.button}</Button>
+              <Button className={item} onPress={onTheme}><ThemeIcon />{t.theme}</Button>
+              <Button className={item} onPress={() => { close(); onLanguage() }}><LanguageIcon /><span lang={locale === 'ar' ? 'en' : 'ar'}>{t.switchLanguage}</span></Button>
+              {source && (
+                <div className="mt-2 border-t border-line pt-2">
+                  <p className="px-2.5 pb-1 text-muted">{t.source}</p>
+                  <div className="px-1"><SourceOptions source={source} onChange={onSource} /></div>
+                </div>
+              )}
+            </>
+          )}
         </Dialog>
       </Popover>
     </DialogTrigger>
@@ -111,8 +150,8 @@ export function SourceMenu({ source, onChange }: { source: SourceState; onChange
 export function HelpDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useI18n()
   return (
-    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-      <Modal className="popover w-full max-w-sm">
+    <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="overlay">
+      <Modal className="popover sheet sm:max-w-sm">
         <Dialog className="p-5 outline-none">
           <div className="mb-3 flex items-center justify-between">
             <Heading slot="title" className="text-base font-semibold">{t.help}</Heading>

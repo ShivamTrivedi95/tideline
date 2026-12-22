@@ -35,4 +35,5 @@ export const columns = helper.columns([
 
 export type ColumnId = 'ts' | 'level' | 'service' | 'method' | 'path' | 'status' | 'latency' | 'region' | 'message'
 export const COLUMN_IDS: ColumnId[] = ['ts', 'level', 'service', 'method', 'path', 'status', 'latency', 'region', 'message']
+export const COLUMN_SIZES = Object.fromEntries(columns.map((c) => [c.id ?? ('accessorKey' in c ? String(c.accessorKey) : ''), c.size!]))
 export const isNumeric = (id: string) => id === 'status' || id === 'latency'
