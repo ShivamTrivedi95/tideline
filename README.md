@@ -1,4 +1,6 @@
-# Tideline
+<a href="https://shivamtrivedi95.github.io/tideline/"><img src="docs/banner.png" alt="Tideline, a live log console, with 500,000 events and a timeline" width="100%"></a>
+
+# <img src="public/favicon.svg" alt="" width="28" height="28"> Tideline
 
 **A live log console that stays readable at 10,000 events a second, in English and Arabic.**
 
@@ -74,6 +76,14 @@ source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ so
 ## Built with
 
 React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v9, Virtual and Charts, React Aria Components, Motion, Inter, and IBM Plex Sans Arabic.
+
+## Built with AI
+
+**AI writes fast. I think first, check everything, and own the result.**
+
+I use AI extensively, and I'm responsible for everything here. I decide what to build, review the code, check the architecture and what the tests cover, then use it myself, because passing tests don't tell you how something feels.
+
+To check it yourself: 20 unit tests, 36 browser tests and `npm run perf`, which measures the numbers above.
 
 ## Run it
 
