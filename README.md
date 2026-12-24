@@ -35,13 +35,14 @@ Chrome, 1440 × 900, production build, Intel Core i7-1355U, 500,000 events in me
 | | Average fps | 95% of frames within | Main thread blocks over 50 ms | Slowest input response |
 |---|---|---|---|---|
 | Live stream | 60 | 17 ms | 0 | |
-| Typing a filter while live | 60 | 17 ms | 0 | 56 ms |
-| Scrolling fast while paused | 60 | 17 ms | 0 | 40 ms |
-| Sorting, then switching language four times | 60 | 17 ms | 0 | 48 ms |
+| Typing a filter while live | 60 | 17 ms | 0 | 56 to 96 ms |
+| Scrolling fast while paused | 60 | 17 ms | 0 | 40 to 64 ms |
+| Sorting, then switching language four times | 60 | 17 ms | 0 | 48 to 96 ms |
 
 With the CPU slowed four times, the live stream still holds 60 fps with no blocks over 50 ms. Typing drops to about 45 fps and fast scrolling to about 43, with some blocks of up to 90 ms, so those are the places to improve.
 
-- JavaScript: 243 KB gzipped, plus an 8 KB worker. Most of it is React, React Aria, TanStack and Motion.
+- JavaScript: 215 KB gzipped, with the worker inside. Most of it is React, React Aria and TanStack.
+- Opening it on a simulated slow 4G connection: the first words after 0.5 seconds, the first rows after 1.9.
 - axe: no violations in light and dark, English and Arabic.
 - A file with 700,000 JSON lines opens in about 5 seconds, without blocking the page for more than 50 ms, and scrolls at 60 fps.
 
@@ -53,6 +54,7 @@ Measure it yourself: `npm run build`, `npm run preview -- --port 4317`, then `np
 source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ sort ─ 5 frames/s ─▶ React: about 30 rows
 ```
 
+- **The page opens before the code arrives.** `index.html` holds a still version of the top of the page, in the reader’s language, and React takes over without moving it. The worker is inside the main file, so the rows never wait for a second one. Tests hold the code back and check both.
 - **Columns, not objects.** Events live in typed arrays, 33 bytes each, and repeated text is stored once. There is almost nothing for the garbage collector to do. See `src/engine/columns.ts`.
 - **Freezing is exact.** Every frame carries the number of its last event. Pausing sends that number back, so the frozen list ends on the row you saw, even if a thousand more arrived meanwhile. See `src/engine/engine.ts`.
 - **Overload is honest.** The worker reads for at most 40 ms of every 100. Past that it skips events and tells you how many. It never builds a queue.
@@ -75,7 +77,7 @@ source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ so
 
 ## Built with
 
-React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v9, Virtual and Charts, React Aria Components, Motion, Inter, and IBM Plex Sans Arabic.
+React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v9, Virtual and Charts, React Aria Components, Inter, and IBM Plex Sans Arabic.
 
 ## Built with AI
 
@@ -83,7 +85,7 @@ React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v
 
 I use AI extensively, and I'm responsible for everything here. I decide what to build, review the code, check the architecture and what the tests cover, then use it myself, because passing tests don't tell you how something feels.
 
-To check it yourself: 20 unit tests, 36 browser tests and `npm run perf`, which measures the numbers above.
+To check it yourself: 20 unit tests, 42 browser tests and `npm run perf`, which measures the numbers above.
 
 ## Run it
 

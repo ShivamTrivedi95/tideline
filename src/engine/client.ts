@@ -2,6 +2,8 @@ import type { FileProblem, FromWorker, ToWorker } from './protocol'
 import type { Term } from './query'
 import type { FileInfo, Frame, LogRow, Sort, TimeRange } from './schema'
 import type { Scenario } from './source'
+// Inside the main file on purpose. As a file of its own it's one more trip, and on a bad connection the rows wait for it.
+import LogWorker from './worker?worker&inline'
 
 const PAGE = 100
 const MAX_PAGES = 60
@@ -152,7 +154,7 @@ export class StreamClient {
     this.cache.clear()
     this.asked.clear()
     this.view = -1
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    const worker = new LogWorker()
     this.worker = worker
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.receive(data)
     worker.onerror = () => {

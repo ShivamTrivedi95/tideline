@@ -25,7 +25,36 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What you see while the code is on its way. React replaces it, so it uses the same classes as App.tsx to stay in place. -->
+    <div id="root">
+      <div class="flex h-dvh flex-col">
+        <header class="flex h-13 shrink-0 items-center gap-1 px-3 sm:px-4">
+          <h1 class="me-2 flex items-center gap-2 text-base font-semibold tracking-tight sm:me-3" dir="ltr"><img src="./favicon.svg" alt="" class="size-5" /><span class="max-[23rem]:sr-only">Tideline</span></h1>
+        </header>
+        <div id="shell-intro" class="flex shrink-0 items-center gap-x-4 border-y border-line bg-raised py-1.5 ps-3 pe-2 sm:ps-4">
+          <p class="min-w-0 flex-1 text-pretty"><strong id="shell-headline" class="font-semibold">Ten thousand log lines a second, and nothing moves while you read.</strong></p>
+          <!-- Holds the place of the buttons, so the sentence wraps where it will stay. -->
+          <span id="shell-about" class="btn invisible">What is this?</span>
+          <span class="btn invisible px-2!"><span class="size-4"></span></span>
+        </div>
+        <div class="px-3 pt-2 sm:px-4">
+          <div class="h-11 rounded-lg border border-line bg-raised"></div>
+          <p id="shell-loading" role="status" class="flex min-h-12 items-center pt-1 text-base font-semibold [@media(height<480px)]:min-h-9">Opening the stream</p>
+        </div>
+      </div>
+      <script>
+        ;(function () {
+          var text = function (id, words) { document.getElementById(id).textContent = words }
+          if (document.documentElement.lang === 'ar') {
+            text('shell-headline', 'عشرة آلاف سطر في الثانية، ولا شيء يتحرك وأنت تقرأ.')
+            text('shell-about', 'ما هذا؟')
+            text('shell-loading', 'جارٍ فتح البث')
+          }
+          try { if (JSON.parse(localStorage.getItem('tideline')).introduced) document.getElementById('shell-intro').remove() } catch (e) {}
+        })()
+      </script>
+    </div>
+    <noscript>Tideline needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

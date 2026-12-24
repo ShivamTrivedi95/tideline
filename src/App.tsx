@@ -1,5 +1,3 @@
-import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from 'motion/react'
-import * as m from 'motion/react-m'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, I18nProvider } from 'react-aria-components'
 import { StreamClient } from './engine/client'
@@ -15,6 +13,7 @@ import { FileIcon, HelpIcon, PauseIcon, PlayIcon, ThemeIcon } from './ui/icons'
 import { LogTable, ROW, ROW_COMPACT } from './ui/LogTable'
 import { ColumnsMenu, HelpDialog, MoreMenu, SourceMenu } from './ui/menus'
 import { DropAnywhere, OpenLogs } from './ui/OpenLogs'
+import { Presence } from './ui/Presence'
 import { AXIS, Timeline } from './ui/Timeline'
 import { useColumnLayout } from './ui/useColumnLayout'
 import { scaleFor, useViewport } from './ui/viewport'
@@ -144,8 +143,6 @@ export default function App() {
   return (
     <I18nContext value={i18n}>
       <I18nProvider locale={locale === 'ar' ? 'ar-EG' : 'en-GB'}>
-        <LazyMotion features={domAnimation} strict>
-        <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
           <div className="flex h-dvh flex-col">
             <header className="flex h-13 shrink-0 items-center gap-1 px-3 sm:px-4">
               <h1 className="me-2 flex sm:me-3 items-center gap-2 text-base font-semibold tracking-tight" dir="ltr"><img src="./favicon.svg" alt="" className="size-5" /><span className="max-[23rem]:sr-only">Tideline</span></h1>
@@ -271,33 +268,24 @@ export default function App() {
                   </>
                 )}
 
-                <AnimatePresence>
+                <Presence className="pill pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">
                   {paused && frame && !own && (
-                    <m.div key="pill" className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }}>
                       <Button onPress={resume} className="pointer-events-auto h-10 rounded-full bg-mark px-5 font-semibold text-mark-fg shadow-lg">
                         <span aria-hidden>↓ </span>
                         {frame.fresh > 0 ? t.jump(frame.fresh) : t.jumpLabel}
                       </Button>
-                    </m.div>
                   )}
+                </Presence>
+                <Presence as="aside" label={t.details} className="detail absolute inset-y-0 end-0 z-30 border-s border-line bg-raised">
                   {detailOpen && selection && (
-                    <m.aside
-                      key="detail"
-                      aria-label={t.details}
-                      className="detail absolute inset-y-0 end-0 z-30 border-s border-line bg-raised"
-                      initial={{ x: i18n.dir === 'rtl' ? '-100%' : '100%' }}
-                      animate={{ x: 0 }}
-                      exit={{ x: i18n.dir === 'rtl' ? '-100%' : '100%' }}
-                    >
                       <Detail
                         row={selection.row}
                         timed={file?.timed ?? true}
                         onClose={() => { setDetailOpen(false); scroller.current?.focus({ preventScroll: true }) }}
                         onFilter={(field: Field, value) => changeQuery(withTerm(query, field, value))}
                       />
-                    </m.aside>
                   )}
-                </AnimatePresence>
+                </Presence>
               </div>
             </main>
           </div>
@@ -311,8 +299,6 @@ export default function App() {
           />
           <DropAnywhere onLogs={openLogs} />
           <HelpDialog isOpen={help} onOpenChange={setHelp} />
-        </MotionConfig>
-        </LazyMotion>
       </I18nProvider>
     </I18nContext>
   )

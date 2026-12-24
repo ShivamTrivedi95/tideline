@@ -130,6 +130,32 @@
   .popover[data-exiting] {
     opacity: 0;
   }
+  /* Slides in when it appears and out before Presence.tsx removes it. */
+  .presence {
+    transition: translate var(--dur-panel) var(--ease-out), opacity var(--dur-panel) var(--ease-out);
+  }
+  .pill[data-leaving] {
+    translate: 0 1.5rem;
+    opacity: 0;
+  }
+  .detail[data-leaving] {
+    translate: 100%;
+  }
+  [dir='rtl'] .detail[data-leaving] {
+    translate: -100%;
+  }
+  @starting-style {
+    .pill {
+      translate: 0 1.5rem;
+      opacity: 0;
+    }
+    .detail {
+      translate: 100%;
+    }
+    [dir='rtl'] .detail {
+      translate: -100%;
+    }
+  }
   .log-row {
     background: var(--surface);
   }

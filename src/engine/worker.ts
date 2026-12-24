@@ -132,6 +132,8 @@ onmessage = ({ data }: MessageEvent<ToWorker>) => {
   if (data.type === 'start') {
     engine = new Engine(RING, data.capacity)
     backfill(Date.now() - Math.min(55_000, (data.capacity / source.rate) * 1000))
+    // The first rows go out now. The rest of the history fills in behind them.
+    sendFrame()
     setInterval(() => visible && sendFrame(), data.frameMs)
     return
   }
