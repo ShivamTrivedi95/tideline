@@ -3,6 +3,7 @@ import { Button, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-compone
 import { BYTES_PER_EVENT } from '../engine/columns'
 import type { Frame } from '../engine/schema'
 import { useI18n } from '../lib/i18n'
+import { VERSION } from '../versions'
 import { CloseIcon } from './icons'
 
 export type Demo = 'incident' | 'errors' | 'language' | 'own'
@@ -59,9 +60,9 @@ function Journey({ frame }: { frame: Frame }) {
   )
 }
 
-type Props = { isOpen: boolean; onOpenChange: (open: boolean) => void; frame: Frame | null; onDemo: (demo: Demo) => void }
+type Props = { isOpen: boolean; onOpenChange: (open: boolean) => void; frame: Frame | null; onDemo: (demo: Demo) => void; onVersions: () => void }
 
-export function About({ isOpen, onOpenChange, frame, onDemo }: Props) {
+export function About({ isOpen, onOpenChange, frame, onDemo, onVersions }: Props) {
   const { t } = useI18n()
   const a = t.about
   return (
@@ -103,8 +104,9 @@ export function About({ isOpen, onOpenChange, frame, onDemo }: Props) {
               </div>
             ))}
           </dl>
-          <p className="mt-8">
+          <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
             <a className="text-tide underline underline-offset-4" href="https://github.com/ShivamTrivedi95/tideline" target="_blank" rel="noreferrer">{a.code}</a>
+            <Button className="text-tide underline underline-offset-4" onPress={onVersions}>{t.versions.open(VERSION)}</Button>
           </p>
         </Dialog>
       </Modal>

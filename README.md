@@ -79,13 +79,25 @@ source ─ text lines ─▶ Web Worker: parse ▸ ring buffer ▸ filter ▸ so
 
 React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v9, Virtual and Charts, React Aria Components, Inter, and IBM Plex Sans Arabic.
 
+## Versions
+
+| | | What changed |
+|---|---|---|
+| 0.5.0 | 24 Dec 2026 | The page shows before the code arrives, the first rows come sooner, and there is less to download. A version history in the app |
+| 0.4.0 | 22 Dec 2026 | Layouts from phone to 4K and folding screens, a chart that glides, new colours |
+| 0.3.0 | 22 Dec 2026 | Open your own logs: paste them or drop a file |
+| 0.2.0 | 22 Dec 2026 | The table header stopped shaking. A flowing timeline and “What is this?” |
+| 0.1.0 | 22 Dec 2026 | The live stream, pausing, the filter language, English and Arabic |
+
+Press the version number in the header, or open the menu on a phone to read the full list in the app.
+
 ## Built with AI
 
 **AI writes fast. I think first, check everything, and own the result.**
 
 I use AI extensively, and I'm responsible for everything here. I decide what to build, review the code, check the architecture and what the tests cover, then use it myself, because passing tests don't tell you how something feels.
 
-To check it yourself: 20 unit tests, 42 browser tests and `npm run perf`, which measures the numbers above.
+To check it yourself: 22 unit tests, 44 browser tests and `npm run perf`, which measures the numbers above.
 
 ## Run it
 

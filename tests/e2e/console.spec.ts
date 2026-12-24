@@ -43,7 +43,7 @@ test('scrolling up pauses, the pill counts and jumps back to live', async ({ pag
   const seen = await onScreen(page)
   await page.waitForTimeout(600)
   expect(await onScreen(page)).toEqual(seen)
-  await page.getByRole('button', { name: /new/ }).click()
+  await page.getByRole('button', { name: /\d new/ }).click()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
   await page.waitForTimeout(500)
   expect((await onScreen(page)).at(-1)!.seq).toBeGreaterThan(seen.at(-1)!.seq)

@@ -3,7 +3,7 @@ import type { SourceState } from '../engine/client'
 import type { Scenario } from '../engine/source'
 import { useI18n } from '../lib/i18n'
 import { SHORTCUTS } from '../lib/shortcuts'
-import { CheckIcon, CloseIcon, ColumnsIcon, DownIcon, FileIcon, LanguageIcon, MoreIcon, PinIcon, SourceIcon, ThemeIcon, UpIcon } from './icons'
+import { CheckIcon, CloseIcon, ColumnsIcon, DownIcon, FileIcon, HistoryIcon, LanguageIcon, MoreIcon, PinIcon, SourceIcon, ThemeIcon, UpIcon } from './icons'
 import type { ColumnId } from './columns'
 import type { ColumnLayout } from './useColumnLayout'
 
@@ -117,10 +117,10 @@ export function SourceMenu(props: SourceProps) {
   )
 }
 
-type MoreProps = { source: SourceState | null; onSource: SourceProps['onChange']; onOpen: () => void; onLanguage: () => void; onTheme: () => void }
+type MoreProps = { source: SourceState | null; onSource: SourceProps['onChange']; onOpen: () => void; onLanguage: () => void; onTheme: () => void; onVersions: () => void }
 
 /** Everything that doesn't fit in the header of a phone, with its name written out. */
-export function MoreMenu({ source, onSource, onOpen, onLanguage, onTheme }: MoreProps) {
+export function MoreMenu({ source, onSource, onOpen, onLanguage, onTheme, onVersions }: MoreProps) {
   const { t, locale } = useI18n()
   const item = 'btn w-full justify-start!'
   return (
@@ -133,6 +133,7 @@ export function MoreMenu({ source, onSource, onOpen, onLanguage, onTheme }: More
               <Button className={item} onPress={() => { close(); onOpen() }}><FileIcon />{t.open.button}</Button>
               <Button className={item} onPress={onTheme}><ThemeIcon />{t.theme}</Button>
               <Button className={item} onPress={() => { close(); onLanguage() }}><LanguageIcon /><span lang={locale === 'ar' ? 'en' : 'ar'}>{t.switchLanguage}</span></Button>
+              <Button className={item} onPress={() => { close(); onVersions() }}><HistoryIcon />{t.versions.title}</Button>
               {source && (
                 <div className="mt-2 border-t border-line pt-2">
                   <p className="px-2.5 pb-1 text-muted">{t.source}</p>

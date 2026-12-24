@@ -17,6 +17,8 @@ import { Presence } from './ui/Presence'
 import { AXIS, Timeline } from './ui/Timeline'
 import { useColumnLayout } from './ui/useColumnLayout'
 import { scaleFor, useViewport } from './ui/viewport'
+import { Versions } from './ui/Versions'
+import { VERSION } from './versions'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 /** Firefox stops laying elements out past about 17.8 million pixels, which caps how tall the list can be. */
@@ -42,6 +44,7 @@ export default function App() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [help, setHelp] = useState(false)
   const [about, setAbout] = useState(false)
+  const [versions, setVersions] = useState(false)
   const [opening, setOpening] = useState(false)
   const { compact, tight, scale, chart } = useViewport()
   const layout = useColumnLayout(file?.empty ?? [], file?.days ?? false, tight, scale)
@@ -178,8 +181,9 @@ export default function App() {
                 {(introduced || own) && (
                   <Button className="btn" onPress={() => setAbout(true)}>{t.about.title}</Button>
                 )}
+                <Button className="btn text-muted! max-lg:hidden" aria-label={t.versions.open(VERSION)} onPress={() => setVersions(true)}><bdi>{VERSION}</bdi></Button>
                 <Button className="btn max-lg:hidden" aria-label={t.help} onPress={() => setHelp(true)}><HelpIcon /></Button>
-                {compact && <MoreMenu source={own ? null : source} onSource={client.setSource} onOpen={() => setOpening(true)} onLanguage={toggleLanguage} onTheme={toggleTheme} />}
+                {compact && <MoreMenu source={own ? null : source} onSource={client.setSource} onOpen={() => setOpening(true)} onLanguage={toggleLanguage} onTheme={toggleTheme} onVersions={() => setVersions(true)} />}
               </div>
             </header>
             {!introduced && !own && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
@@ -290,7 +294,8 @@ export default function App() {
             </main>
           </div>
           <p role="status" className="sr-only">{spoken}</p>
-          <About isOpen={about} onOpenChange={setAbout} frame={own ? null : frame} onDemo={demo} />
+          <About isOpen={about} onOpenChange={setAbout} frame={own ? null : frame} onDemo={demo} onVersions={() => { setAbout(false); setVersions(true) }} />
+          <Versions isOpen={versions} onOpenChange={setVersions} />
           <OpenLogs
             isOpen={opening || problem !== null}
             problem={problem}
