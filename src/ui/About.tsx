@@ -9,17 +9,18 @@ import { CloseIcon } from './icons'
 export type Demo = 'incident' | 'errors' | 'language' | 'own'
 const DEMOS: Demo[] = ['incident', 'errors', 'language', 'own']
 
-/** One line for someone who has just arrived. It goes away for good once closed. */
-export function Intro({ onDemo, onAbout, onClose }: { onDemo: (demo: Demo) => void; onAbout: () => void; onClose: () => void }) {
+/**
+ * One line for someone who has just arrived. It asks them to scroll, then says what happened. It goes away for good once closed.
+ * Both sentences are always in the same place, one of them hidden, so swapping them can't push the rows someone is reading.
+ */
+export function Intro({ paused, onAbout, onClose }: { paused: boolean; onAbout: () => void; onClose: () => void }) {
   const { t } = useI18n()
   return (
     <section aria-label={t.about.title} className="flex shrink-0 items-center gap-x-4 border-y border-line bg-raised py-1.5 ps-3 pe-2 sm:ps-4">
-      <p className="min-w-0 flex-1 text-pretty"><strong className="font-semibold">{t.about.headline}</strong></p>
-      <div className="flex items-center gap-1 max-lg:hidden">
-        {DEMOS.filter((demo) => demo !== 'own').map((demo) => (
-          <Button key={demo} className="btn border border-line" onPress={() => onDemo(demo)}>{t.about.demos[demo].action}</Button>
-        ))}
-      </div>
+      <p className="grid min-w-0 flex-1 text-pretty font-semibold">
+        <span className={`col-start-1 row-start-1 ${paused ? 'invisible' : ''}`}>{t.about.invite}</span>
+        <span className={`col-start-1 row-start-1 ${paused ? '' : 'invisible'}`}>{t.about.holding}</span>
+      </p>
       <Button className="btn text-tide" onPress={onAbout}>{t.about.title}</Button>
       <Button className="btn px-2!" aria-label={t.about.dismiss} onPress={onClose}><CloseIcon /></Button>
     </section>

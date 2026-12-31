@@ -110,6 +110,8 @@ const en = {
   about: {
     title: 'What is this?',
     dismiss: 'Hide this introduction',
+    invite: 'Ten thousand lines a second. Scroll up, and they hold still.',
+    holding: 'These rows will stay. The button below counts what’s new.',
     headline: 'Ten thousand log lines a second, and nothing moves while you read.',
     story: [
       'Every app keeps a diary. Each time someone signs in, pays or hits an error, it writes a line. When something breaks, people read those lines to find out why.',
@@ -264,6 +266,8 @@ const ar: Strings = {
   about: {
     title: 'ما هذا؟',
     dismiss: 'إخفاء هذه المقدمة',
+    invite: 'عشرة آلاف سطر في الثانية. مرّر إلى الأعلى فتثبت في مكانها.',
+    holding: 'هذه الصفوف ثابتة، والزر في الأسفل يعدّ الجديد.',
     headline: 'عشرة آلاف سطر في الثانية، ولا شيء يتحرك وأنت تقرأ.',
     story: [
       'كل تطبيق يكتب يومياته. كلما سجّل أحدهم الدخول أو دفع أو واجه خطأً، يُكتب سطر جديد. وعندما يتعطل شيء ما، يقرأ الناس هذه السطور لمعرفة السبب.',

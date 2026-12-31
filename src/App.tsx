@@ -186,7 +186,7 @@ export default function App() {
                 {compact && <MoreMenu source={own ? null : source} onSource={client.setSource} onOpen={() => setOpening(true)} onLanguage={toggleLanguage} onTheme={toggleTheme} onVersions={() => setVersions(true)} />}
               </div>
             </header>
-            {!introduced && !own && <Intro onDemo={demo} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
+            {!introduced && !own && <Intro paused={paused} onAbout={() => setAbout(true)} onClose={() => setPrefs({ introduced: true })} />}
 
             <main className="flex min-h-0 flex-1 flex-col">
               <div className="px-3 pt-2 sm:px-4">

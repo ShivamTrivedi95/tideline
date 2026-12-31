@@ -5,6 +5,9 @@ type Words = { en: string; ar: string }
 export type Version = { number: string; date: string; name: Words; changes: ({ kind: Kind } & Words)[] }
 
 export const VERSIONS: Version[] = [
+  { number: '0.5.1', date: '2026-12-31', name: { en: 'It asks you to scroll', ar: 'يدعوك إلى التمرير' }, changes: [
+    { kind: 'better', en: 'The first line asks you to scroll up, then tells you what happened. The other things to try are under “What is this?”.', ar: 'يدعوك السطر الأول إلى التمرير للأعلى، ثم يخبرك بما حدث. وبقية التجارب في «ما هذا؟».' },
+  ] },
   { number: '0.5.0', date: '2026-12-24', name: { en: 'Something to read while it opens', ar: 'شيء تقرؤه أثناء الفتح' }, changes: [
     { kind: 'new', en: 'On a slow connection you see what this is before the code has arrived.', ar: 'على اتصال بطيء ترى ما هذا قبل وصول الشيفرة.' },
     { kind: 'new', en: 'This version history.', ar: 'سجل الإصدارات هذا.' },

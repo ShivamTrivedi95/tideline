@@ -83,6 +83,7 @@ React 19 and React Compiler, TypeScript, Vite, Tailwind CSS v4, TanStack Table v
 
 | | | What changed |
 |---|---|---|
+| 0.5.1 | 31 Dec 2026 | The first line asks you to scroll up, then tells you what happened |
 | 0.5.0 | 24 Dec 2026 | The page shows before the code arrives, the first rows come sooner, and there is less to download. A version history in the app |
 | 0.4.0 | 22 Dec 2026 | Layouts from phone to 4K and folding screens, a chart that glides, new colours |
 | 0.3.0 | 22 Dec 2026 | Open your own logs: paste them or drop a file |
@@ -97,7 +98,7 @@ Press the version number in the header, or open the menu on a phone to read the 
 
 I use AI extensively, and I'm responsible for everything here. I decide what to build, review the code, check the architecture and what the tests cover, then use it myself, because passing tests don't tell you how something feels.
 
-To check it yourself: 22 unit tests, 44 browser tests and `npm run perf`, which measures the numbers above.
+To check it yourself: 22 unit tests, 46 browser tests and `npm run perf`, which measures the numbers above.
 
 ## Run it
 

@@ -12,8 +12,8 @@ async function slowly(page: import('@playwright/test').Page) {
 }
 
 for (const [locale, headline, loading] of [
-  ['en', 'Ten thousand log lines a second, and nothing moves while you read.', 'Opening the stream'],
-  ['ar', 'عشرة آلاف سطر في الثانية، ولا شيء يتحرك وأنت تقرأ.', 'جارٍ فتح البث'],
+  ['en', 'Ten thousand lines a second. Scroll up, and they hold still.', 'Opening the stream'],
+  ['ar', 'عشرة آلاف سطر في الثانية. مرّر إلى الأعلى فتثبت في مكانها.', 'جارٍ فتح البث'],
 ])
   for (const width of [375, 1280])
     test(`says what this is before the code arrives, and nothing moves when it does: ${locale}, ${width}`, async ({ page }) => {
@@ -42,10 +42,26 @@ test('someone who closed the introduction does not see it again while opening', 
   const arrive = await slowly(page)
   await page.goto('/', { waitUntil: 'commit' })
   await expect(page.getByText('Opening the stream')).toBeVisible()
-  await expect(page.getByText('Ten thousand log lines a second')).toHaveCount(0)
+  await expect(page.getByText('Ten thousand lines a second')).toHaveCount(0)
   arrive()
   await expect(page.locator('[data-seq]').first()).toBeVisible()
 })
+
+for (const width of [320, 1280])
+  test(`the introduction asks you to scroll, then says what happened, and moves no rows: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    await page.locator('[data-seq]').first().waitFor()
+    const list = page.getByTestId('scroller')
+    const before = await list.boundingBox()
+    await expect(page.getByText('Scroll up, and they hold still')).toBeVisible()
+    await expect(page.getByText('These rows will stay')).toBeHidden()
+    await page.mouse.move(width / 2, 600)
+    await page.mouse.wheel(0, -600)
+    await expect(page.getByText('These rows will stay')).toBeVisible()
+    await expect(page.getByText('Scroll up, and they hold still')).toBeHidden()
+    expect(await list.boundingBox()).toEqual(before)
+  })
 
 test('the pill and the details slide out, then leave the page', async ({ page }) => {
   await page.goto('/')
